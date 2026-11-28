@@ -27,6 +27,7 @@ in
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO3w/328KOSHk1qvL9c0ERfTyFrF7f00UwDySQFWZolK"
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMuo/Kil4cW/OG+m3FDiUhas8Be5uGzXxTBd3G99zF1x lando@mini-server"
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGH+N9tH7l/ExcPnWANHrlGCAbYE9D4ooKPBCDKNFRbv lando@android"
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC290FRi/i3RSBQbHEVOwb2xeyMHYwY41aRCLiEayFK7 lando@pixel6-connectbot"
 
         ];
         shell = cfg.user.shell.bash.pkg;
