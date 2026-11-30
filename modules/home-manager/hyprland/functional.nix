@@ -595,11 +595,17 @@ in
           "no_shadow true,      match:class ^(land.lando.hyprland-keys)$"
           "stay_focused true,   match:class ^(land.lando.hyprland-keys)$"
 
-          # Steam games: force real fullscreen and enable immediate (raw) input.
-          # "immediate" bypasses Hyprland's input processing for lower latency and
-          # fixes mouse capture issues in XWayland games.
+          # Steam games: force real compositor fullscreen. "immediate" requests
+          # tearing page-flips, which only take effect if general:allow_tearing is
+          # on (it is off), so it is inert for now -- it does not affect mouse capture.
           "fullscreen true,     match:class ^(steam_app_.*)$"
           "immediate true,      match:class ^(steam_app_.*)$"
+          # Source 2 games set their own class: CS2 is `cs2`, never steam_app_730,
+          # so the rules above missed it. As a borderless window on a 3-monitor
+          # setup with follow_mouse = 1, a focus blip dropped XWayland's pointer
+          # lock and left aim stuck in a small radius until CS2 was restarted.
+          "fullscreen true,     match:class ^(cs2)$"
+          "immediate true,      match:class ^(cs2)$"
 
           # Keep the display awake while ANY window is fullscreen (games from any
           # launcher, plus fullscreen video). swayidle only counts keyboard/pointer
