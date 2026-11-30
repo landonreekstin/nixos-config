@@ -1,0 +1,150 @@
+# Evening lamp steps that leave hand-changed lamps alone.
+#
+# Included from hosts/mini-server/homelab.nix as `script evening_lamps:`, called by
+# evening_lights_on / evening_color_shift / evening_dim in automations.yaml.
+#
+# How a manual change is spotted: ~30s after every step, evening_lamps_snapshot
+# records what each lamp actually reports (hs + brightness, or null if off). The
+# next step compares the lamps against that record; anything that moved past the
+# tolerance was changed by a person (Kasa app, HA UI, voice). Using the lamp's own
+# reported values sidesteps rounding (Cync reports rgb, converted to hs).
+#
+# input_text.evening_lamp_hands_off = {"color": [...], "dim": [...]}, reset each
+# evening by evening_lights_on:
+#   color: changed by hand (color, brightness or off) — the color shift skips it,
+#          and the dim never sends it a color (its brightness can still go down).
+#   dim:   brightness changed by hand during the dim — the dim leaves it alone.
+# The dim never raises brightness on any lamp. Lamps that are off stay off.
+
+evening_lamps_snapshot:
+  alias: "Evening lamps: snapshot"
+  description: "Record what each evening lamp reports, once it has settled after a step"
+  mode: restart
+  sequence:
+    # Kasa lamps are polled; give the 5s transition and the next poll time to land.
+    - delay:
+        seconds: 30
+    - variables:
+        lamps: &lamps
+          - light.right_desk_lamp
+          - light.standing_lamp
+          - light.nightstand_lamp
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_snapshot
+      data:
+        value: >-
+          {%- set ns = namespace(d={}) -%}
+          {%- for l in lamps -%}
+            {%- set hs = state_attr(l, 'hs_color') -%}
+            {%- set bri = state_attr(l, 'brightness') -%}
+            {%- if is_state(l, 'on') and hs and bri is number -%}
+              {%- set ns.d = dict(ns.d, **{l: [hs[0] | round(1), hs[1] | round(1), bri]}) -%}
+            {%- else -%}
+              {%- set ns.d = dict(ns.d, **{l: none}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ns.d | to_json }}
+
+evening_lamps_step:
+  alias: "Evening lamps: step"
+  description: "One step of the evening color shift or dim, skipping lamps changed by hand"
+  mode: queued
+  fields:
+    phase:
+      description: "shift (color shift) or dim (evening dim)"
+      example: shift
+    hue:
+      description: "shift: target hue"
+    sat:
+      description: "shift: target saturation"
+    brightness:
+      description: "dim: target brightness percent"
+  sequence:
+    - variables:
+        lamps: *lamps
+        snap: >-
+          {%- set raw = states('input_text.evening_lamp_snapshot') -%}
+          {{ raw | from_json if raw.startswith('{') else {} }}
+        hands_off: >-
+          {%- set raw = states('input_text.evening_lamp_hands_off') -%}
+          {%- set h = raw | from_json if raw.startswith('{') else {} -%}
+          {%- set ns = namespace(color=h.get('color', []), dim=h.get('dim', [])) -%}
+          {%- for l in lamps -%}
+            {%- set was = snap.get(l) -%}
+            {#- Nothing to compare against, or the lamp is unreachable right now. -#}
+            {%- if was is not none and states(l) in ['on', 'off'] -%}
+              {%- set on = is_state(l, 'on') -%}
+              {%- set hs = state_attr(l, 'hs_color') or [was[0], was[1]] -%}
+              {%- set bri = state_attr(l, 'brightness') or was[2] -%}
+              {%- set dh = (hs[0] - was[0]) | abs -%}
+              {%- set color_changed = on and ([dh, 360 - dh] | min > 5 or (hs[1] - was[1]) | abs > 8) -%}
+              {%- set bri_changed = on and (bri - was[2]) | abs > 8 -%}
+              {%- if phase == 'shift' -%}
+                {%- if (not on or color_changed or bri_changed) and l not in ns.color -%}
+                  {%- set ns.color = ns.color + [l] -%}
+                {%- endif -%}
+              {%- else -%}
+                {%- if color_changed and l not in ns.color -%}
+                  {%- set ns.color = ns.color + [l] -%}
+                {%- endif -%}
+                {%- if bri_changed and l not in ns.dim -%}
+                  {%- set ns.dim = ns.dim + [l] -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ {'color': ns.color, 'dim': ns.dim} | to_json }}
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_hands_off
+      data:
+        value: "{{ hands_off | to_json }}"
+    - repeat:
+        for_each: "{{ lamps }}"
+        sequence:
+          - variables:
+              lamp: "{{ repeat.item }}"
+              cur_pct: "{{ ((state_attr(repeat.item, 'brightness') or 0) / 2.55) | round(0) | int }}"
+          - choose:
+              - conditions: "{{ phase == 'shift' and is_state(lamp, 'on') and lamp not in hands_off.color }}"
+                sequence:
+                  - action: light.turn_on
+                    # One unreachable lamp must not abort the step for the others.
+                    continue_on_error: true
+                    target:
+                      entity_id: "{{ lamp }}"
+                    data:
+                      hs_color:
+                        - "{{ hue }}"
+                        - "{{ sat }}"
+                      brightness_pct: 100
+                      transition: 5
+              # Dim only ever lowers brightness, and never recolors a hand-set lamp.
+              - conditions: "{{ phase == 'dim' and is_state(lamp, 'on') and lamp not in hands_off.dim and brightness | int < cur_pct }}"
+                sequence:
+                  - if: "{{ lamp in hands_off.color }}"
+                    then:
+                      - action: light.turn_on
+                        # One unreachable lamp must not abort the step for the others.
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lamp }}"
+                        data:
+                          brightness_pct: "{{ brightness }}"
+                          transition: 5
+                    else:
+                      - action: light.turn_on
+                        # One unreachable lamp must not abort the step for the others.
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lamp }}"
+                        data:
+                          hs_color:
+                            - 0
+                            - 100
+                          brightness_pct: "{{ brightness }}"
+                          transition: 5
+    - action: script.turn_on
+      target:
+        entity_id: script.evening_lamps_snapshot
