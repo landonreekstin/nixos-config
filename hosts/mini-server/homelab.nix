@@ -104,10 +104,13 @@
   # Version-control HA config files alongside this host config.
   # The NixOS HA module manages configuration.yaml the same way.
   environment.etc."home-assistant/automations.yaml".source = ./home-assistant/automations.yaml;
+  environment.etc."home-assistant/evening_lamps_scripts.yaml".source =
+    ./home-assistant/evening_lamps_scripts.yaml;
   environment.etc."home-assistant/custom_sentences/en/weather.yaml".source =
     ./home-assistant/custom_sentences/en/weather.yaml;
   systemd.services.home-assistant.preStart = lib.mkAfter ''
     ln -sf /etc/home-assistant/automations.yaml /var/lib/hass/automations.yaml
+    ln -sf /etc/home-assistant/evening_lamps_scripts.yaml /var/lib/hass/evening_lamps_scripts.yaml
     mkdir -p /var/lib/hass/custom_sentences/en
     ln -sf /etc/home-assistant/custom_sentences/en/weather.yaml /var/lib/hass/custom_sentences/en/weather.yaml
   '';
@@ -159,6 +162,21 @@
       ];
     in
     {
+      # Evening lamps leave a lamp alone once it's been changed by hand — see
+      # home-assistant/evening_lamps_scripts.yaml. The labelled `script <name>` key
+      # merges these scripts with script.weather_forecast below.
+      "script evening_lamps" = "!include evening_lamps_scripts.yaml";
+      input_text = {
+        evening_lamp_snapshot = {
+          name = "Evening lamps: last seen";
+          max = 255;
+        };
+        evening_lamp_hands_off = {
+          name = "Evening lamps: changed by hand";
+          max = 255;
+        };
+      };
+
       intent_script.WeatherForecast = {
         # Action-local variables don't reach the speech template; only the sequence's
         # own response does, as `action_response`, so stop with the forecast as it.

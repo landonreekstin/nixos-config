@@ -9,6 +9,9 @@
 #   Evening (every day): On 100% warm white 1hr before sunset
 #   Every day: From sunset or 6 PM (whichever first) shift warm white -> amber by dusk/7 PM,
 #              -> deep red by dusk+1hr/8 PM, then dim to 50% by 9 PM and 25% by 10 PM
+#   Hands-off: a lamp changed by hand in the evening (color, brightness or off) is
+#   skipped by the color shift, and the dim only ever lowers it and keeps its color.
+#   See evening_lamps_scripts.yaml.
 
 # ==================== PRE-DAWN LAMP (Mon/Tue/Wed/Thu) ====================
 
@@ -97,6 +100,17 @@
       event: sunset
       offset: "-01:00:00"
   actions:
+    # New evening: forget yesterday's hand-changed lamps and last night's snapshot.
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_snapshot
+      data:
+        value: "{}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_hands_off
+      data:
+        value: '{"color": [], "dim": []}'
     - service: light.turn_on
       target:
         entity_id:
@@ -111,10 +125,14 @@
           - 40
           - 40
         brightness_pct: 100
+    # Record what the lamps look like, so a change before the shift starts counts.
+    - action: script.turn_on
+      target:
+        entity_id: script.evening_lamps_snapshot
 
 # ==================== EVENING COLOR SHIFT (Every Day) ====================
 # Follows the sun in winter, capped by the clock in summer. Each milestone is
-# whichever comes FIRST (only lamps that are on get changed):
+# whichever comes FIRST (only lamps that are on and not changed by hand get changed):
 #   start (warm white, hs 40,40): sunset           or 6 PM
 #   amber (hs 35,85):             civil dusk        or 7 PM
 #   deep red (hs 0,100):          dusk + 1hr        or 8 PM
@@ -177,17 +195,11 @@
               progress: "{{ repeat.index / amber_steps }}"
               hue: "{{ (40 - 5 * progress) | round(1) }}"
               sat: "{{ (40 + 45 * progress) | round(1) }}"
-          - service: light.turn_on
-            target:
-              entity_id: >
-                {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
-                   | select('is_state', 'on') | list }}
+          - action: script.evening_lamps_step
             data:
-              hs_color:
-                - "{{ hue }}"
-                - "{{ sat }}"
-              brightness_pct: 100
-              transition: 5
+              phase: shift
+              hue: "{{ hue }}"
+              sat: "{{ sat }}"
           - delay:
               seconds: "{{ step_seconds }}"
     # Phase 2: amber -> deep red, until dusk+1hr or 8 PM
@@ -198,17 +210,11 @@
               progress: "{{ repeat.index / red_steps }}"
               hue: "{{ (35 * (1 - progress)) | round(1) }}"
               sat: "{{ (85 + 15 * progress) | round(1) }}"
-          - service: light.turn_on
-            target:
-              entity_id: >
-                {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
-                   | select('is_state', 'on') | list }}
+          - action: script.evening_lamps_step
             data:
-              hs_color:
-                - "{{ hue }}"
-                - "{{ sat }}"
-              brightness_pct: 100
-              transition: 5
+              phase: shift
+              hue: "{{ hue }}"
+              sat: "{{ sat }}"
           - delay:
               seconds: "{{ step_seconds }}"
 
@@ -216,6 +222,7 @@
 # Hold deep red, dim 100% -> 50% by 9 PM, then 50% -> 25% by 10 PM. Starts at
 # 8 PM, when the color shift has reached deep red; the wait is a guard in case
 # the shift is still finishing (or was started late by hand).
+# Lamps are only ever dimmed, never brightened; a hand-set color is kept.
 
 - id: evening_dim
   alias: "Evening Dim"
@@ -239,17 +246,10 @@
         sequence:
           - variables:
               brightness: "{{ (100 - 50 * repeat.index / half_steps) | round(0) | int }}"
-          - service: light.turn_on
-            target:
-              entity_id: >
-                {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
-                   | select('is_state', 'on') | list }}
+          - action: script.evening_lamps_step
             data:
-              hs_color:
-                - 0
-                - 100
-              brightness_pct: "{{ brightness }}"
-              transition: 5
+              phase: dim
+              brightness: "{{ brightness }}"
           - delay:
               seconds: "{{ step_seconds }}"
     # Phase 2: 50% -> 25%, 9-10 PM
@@ -258,16 +258,9 @@
         sequence:
           - variables:
               brightness: "{{ (50 - 25 * repeat.index / quarter_steps) | round(0) | int }}"
-          - service: light.turn_on
-            target:
-              entity_id: >
-                {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
-                   | select('is_state', 'on') | list }}
+          - action: script.evening_lamps_step
             data:
-              hs_color:
-                - 0
-                - 100
-              brightness_pct: "{{ brightness }}"
-              transition: 5
+              phase: dim
+              brightness: "{{ brightness }}"
           - delay:
               seconds: "{{ step_seconds }}"
