@@ -33,6 +33,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/xbox360.md](docs/xbox360.md) | the "Xbox 360 Dashboard" session: its Quickshell shell, dashboard menus, app workspaces, controller daemon, Guide or pages |
 | [docs/comfyui.md](docs/comfyui.md) | ComfyUI on gaming-pc: who can reach it, where models go (never in Nix/git), or bumping its container image |
 | [docs/forgejo.md](docs/forgejo.md) | our own git server on mini-server (Forgejo, `http://192.168.1.76:3000`): accounts, `tea`, branch protection, moving a repo off GitHub |
+| [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
 
 ## Choosing the Right Host to Work On
 
