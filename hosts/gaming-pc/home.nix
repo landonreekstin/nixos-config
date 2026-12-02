@@ -33,7 +33,7 @@
         apps = [
           { command = config.customConfig.apps.programs.browser.command; class = "firefox"; monitor = "main"; }
           { command = "steam"; class = "steam"; monitor = "main"; slot = 2; }
-          { command = config.customConfig.apps.programs.chat.command; class = "discord"; monitor = "right"; }
+          { command = config.customConfig.apps.programs.chat.command; class = "discord|com\\.discordapp\\.Discord"; monitor = "right"; }
           { command = "signal-desktop"; class = "signal"; monitor = "right"; }
         ];
       };
