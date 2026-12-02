@@ -119,6 +119,9 @@ let
 
   gladeDesktop = pkgs.writeShellScriptBin "glade-desktop" ''
     ${lib.optionalString (mainMonitor != null && lib.length monitors > 1) mainFirst}
+    # Tell the dock (dock.nix) the screens are settled: it picks the lowest screen when it
+    # starts, and a screen switching off under it sent it to the top one.
+    touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/glade-monitors-ready"
     while true; do
       exe="/etc/profiles/per-user/$USER/bin/glade"
       [ -x "$exe" ] || exe="${glade}/bin/glade"
