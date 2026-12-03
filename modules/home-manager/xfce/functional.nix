@@ -31,7 +31,10 @@ let
   # An empty `desktops` means "all DEs", so those stay unrestricted.
   mkDesktopEntry = app:
     let
-      name = lib.last (lib.splitString "/" (lib.head (lib.splitString " " app.command)));
+      # A role command can be a store path (e.g. /nix/store/…-vesktop/bin/vesktop);
+      # the file name must not carry its store context, the Exec= line does.
+      name = builtins.unsafeDiscardStringContext
+        (lib.last (lib.splitString "/" (lib.head (lib.splitString " " app.command))));
     in {
       name = "autostart/${name}.desktop";
       value.text = ''
