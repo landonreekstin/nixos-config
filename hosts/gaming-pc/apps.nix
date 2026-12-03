@@ -290,10 +290,11 @@
         # Second Discord client next to the Flatpak (which stays the chat role):
         # its screen share can stream ONE app's audio via venmic/PipeWire. The
         # official Linux client only offers the whole system mix.
-        # From unstable: Vencord nags (and refuses support to) any Vesktop below
-        # 1.6.9; 26.05 ships 1.6.5. pkgs.unstable directly, not unstable-override,
+        # Built from 1.7.2 (pkgs/vesktop): 1.7.0 added keybinds, and Vencord nags
+        # (and refuses support to) old versions. Based on unstable: Vencord wants >=
+        # 1.6.9 and 26.05 ships 1.6.5. pkgs.unstable directly, not unstable-override,
         # which would swap pkgs.vesktop for every consumer.
-        unstable.vesktop
+        (callPackage ../../pkgs/vesktop { vesktop = unstable.vesktop; })
         obs-studio
         kdePackages.konversation
         kdePackages.kdenlive
