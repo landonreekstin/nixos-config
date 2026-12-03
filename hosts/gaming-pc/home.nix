@@ -156,6 +156,30 @@
         categories = [ "AudioVideo" "Video" ];
       };
 
+      # Discord's and Vesktop's voice keybinds. On Wayland both register them through
+      # the GlobalShortcuts portal, and xdg-desktop-portal-hyprland has no approval
+      # dialog (Vesktop's "Configure global shortcuts" opens nothing) and ignores the key
+      # the app asks for: a shortcut fires only once a Hyprland `global` bind points at
+      # it (until then Discord says "your desktop hasn't allowed this shortcut yet").
+      # IDs are `<app-id>:<shortcut-id>`; `hyprctl globalshortcuts` lists what each app
+      # has registered. Each extra Push to Mute keybind in Discord registers another
+      # `-N` id, so C and V fire all of them; Vesktop's ids are fixed. Both clients get
+      # the same keys, so whichever is running answers. `bindn` passes the key on to the
+      # focused window too, so C and V still type and still work in games.
+      # (First landed in be38f6c, which only ever reached update/2026-W46.)
+      wayland.windowManager.hyprland.settings.bindn = let
+        discord = "com.discordapp.Discord";
+        discordPushToMute = [ "discord-push-to-mute" "discord-push-to-mute-8" "discord-push-to-mute-9" ];
+      in [
+        ", F8, global, ${discord}:discord-toggle-mute"
+        ", F9, global, ${discord}:discord-toggle-deafen"
+        ", F8, global, vesktop:toggleMute"
+        ", F9, global, vesktop:toggleDeafen"
+      ] ++ lib.concatMap (key:
+        map (s: ", ${key}, global, ${discord}:${s}") discordPushToMute
+        ++ [ ", ${key}, global, vesktop:pushToMute" ]
+      ) [ "c" "v" ];
+
       # Discord (Flatpak) decodes H.264 Go Live streams through an OpenH264 library it
       # downloads into its own cache. Its voice engine asks for the ABI-7 file
       # (libopenh264-2.5.1-linux64.7.so), but the client's "OpenH264 cleanup" swapped the
