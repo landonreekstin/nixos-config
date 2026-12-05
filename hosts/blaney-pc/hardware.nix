@@ -18,6 +18,11 @@
     wifi.waybar.enable = true;  # USB WiFi dongle (wlp38s0f3u1) — picker in the Hyprland bar
   };
 
+  # Classic Bluetooth only. His JBL Charge 4 also advertises over Bluetooth Low Energy,
+  # and clicking it in blueman tried that first: "le-connection-abort-by-local", then
+  # the Realtek RTL8852BU chip hung ("command tx timeout") until it was reset.
+  hardware.bluetooth.settings.General.ControllerMode = "bredr";
+
   # Lets his session talk to the Acer's brightness over DDC/CI (screen-light, home.nix).
   hardware.i2c.enable = true;
   services.udev.packages = [ pkgs.ddcutil ];
