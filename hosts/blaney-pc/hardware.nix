@@ -66,7 +66,46 @@
   services.udev.extraRules = ''
     ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="46d/c33e/*", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart g915-replug.service"
     ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="46d/c547/*", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart g915-replug.service"
+
+    # Bluetooth chip (Realtek RTL8852BU USB combo, 13d3:3571): USB autosuspend makes it
+    # freeze ("command tx timeout", USB reset) and drop every connected device (his
+    # earbuds, 2026-12-07; 13 resets that week). Keep the port awake.
+    ACTION=="add|bind", SUBSYSTEM=="usb", ATTR{idVendor}=="13d3", ATTR{idProduct}=="3571", TEST=="power/control", ATTR{power/control}="on"
   '';
+  # Same chip: btusb's own autosuspend off too (applies from the next boot).
+  boot.extraModprobeConfig = "options btusb enable_autosuspend=n";
+  # Auto-connect his earbuds when he turns them on: adapter always powered (also after
+  # a chip reset), page-scan kept fast so the buds' own reconnect lands, and bluez keeps
+  # retrying a device that dropped. The buds are paired + trusted, so no prompt.
+  hardware.bluetooth.powerOnBoot = true;
+  hardware.bluetooth.settings = {
+    General.FastConnectable = true;
+    Policy = {
+      AutoEnable = true;
+      ReconnectAttempts = 7;
+      ReconnectIntervals = "1,2,4,8,16,32,64";
+    };
+  };
+  # His earbuds ("Earplugs") don't page the PC themselves when they leave the case, so
+  # the PC keeps asking: every 10 s while they're not connected. He wants the PC to win
+  # over his phone (2026-12-07).
+  systemd.services.earplugs-autoconnect = {
+    description = "Connect his Bluetooth earbuds whenever they are switched on";
+    after = [ "bluetooth.service" ];
+    wants = [ "bluetooth.service" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.bluez pkgs.gnugrep pkgs.coreutils ];
+    script = ''
+      mac=BC:A0:80:F4:F2:8F
+      while true; do
+        if ! bluetoothctl info "$mac" 2>/dev/null | grep -q "Connected: yes"; then
+          timeout 15 bluetoothctl connect "$mac" >/dev/null 2>&1 || true
+        fi
+        sleep 10
+      done
+    '';
+    serviceConfig.Restart = "always";
+  };
   systemd.services.g915-replug = {
     description = "Re-find the G915 after its cable is plugged in or out";
     serviceConfig.Type = "oneshot";
