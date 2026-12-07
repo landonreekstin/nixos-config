@@ -22,6 +22,22 @@
       enabled = [ "century-series" "xbox360" ];
       default = "century-series";
     };
+    # App layouts: Super+F1-F4, and buttons at the end of the launcher bar. Workspaces
+    # are per monitor (slot 1 = the one it shows now, 2 = a new empty one); apps
+    # already open are moved instead of started again.
+    hyprland.presets = {
+      gaming = {
+        key = "F1";
+        label = "SORTIE";
+        audioSink = "S27R65x";   # headphones, on the right monitor's jack
+        apps = [
+          { command = config.customConfig.apps.programs.browser.command; class = "firefox"; monitor = "main"; }
+          { command = "steam"; class = "steam"; monitor = "main"; slot = 2; }
+          { command = config.customConfig.apps.programs.chat.command; class = "vesktop"; monitor = "right"; }
+          { command = "signal-desktop"; class = "signal"; monitor = "right"; }
+        ];
+      };
+    };
     themes = {
       xbox360 = {
         transmissionUrl = "http://transmission.lan/transmission/rpc";
@@ -54,9 +70,7 @@
         { name = "Chromium";        exec = "chromium";               icon = "chromium"; }
         { name = "Heroic";          exec = "heroic";                 icon = "com.heroicgameslauncher.hgl"; }
         { name = "Steam";           exec = "steam";                  icon = "steam"; }
-        # Flatpak app id as the icon name — the flatpak exports its icon under that
-        # name, not "discord" (same as blaney-pc's pins).
-        { name = "Discord";         exec = config.customConfig.apps.programs.chat.command; icon = "com.discordapp.Discord"; }
+        { name = "Vesktop";         exec = config.customConfig.apps.programs.chat.command; icon = "vesktop"; }
         { name = "Signal";          exec = "signal-desktop";         icon = "signal-desktop"; }
         { name = "Spotify";         exec = "env NIXOS_OZONE_WL=0 spotify"; icon = "spotify-client"; }
         { name = "VS Code";         exec = "code";                   icon = "vscode"; }
@@ -139,6 +153,30 @@
         terminal = false;
         categories = [ "AudioVideo" "Video" ];
       };
+
+      # Discord's and Vesktop's voice keybinds. On Wayland both register them through
+      # the GlobalShortcuts portal, and xdg-desktop-portal-hyprland has no approval
+      # dialog (Vesktop's "Configure global shortcuts" opens nothing) and ignores the key
+      # the app asks for: a shortcut fires only once a Hyprland `global` bind points at
+      # it (until then Discord says "your desktop hasn't allowed this shortcut yet").
+      # IDs are `<app-id>:<shortcut-id>`; `hyprctl globalshortcuts` lists what each app
+      # has registered. Each extra Push to Mute keybind in Discord registers another
+      # `-N` id, so C and V fire all of them; Vesktop's ids are fixed. Both clients get
+      # the same keys, so whichever is running answers. `bindn` passes the key on to the
+      # focused window too, so C and V still type and still work in games.
+      # (First landed in be38f6c, which only ever reached update/2026-W46.)
+      wayland.windowManager.hyprland.settings.bindn = let
+        discord = "com.discordapp.Discord";
+        discordPushToMute = [ "discord-push-to-mute" "discord-push-to-mute-8" "discord-push-to-mute-9" ];
+      in [
+        ", F8, global, ${discord}:discord-toggle-mute"
+        ", F9, global, ${discord}:discord-toggle-deafen"
+        ", F8, global, vesktop:toggleMute"
+        ", F9, global, vesktop:toggleDeafen"
+      ] ++ lib.concatMap (key:
+        map (s: ", ${key}, global, ${discord}:${s}") discordPushToMute
+        ++ [ ", ${key}, global, vesktop:pushToMute" ]
+      ) [ "c" "v" ];
 
       # Discord (Flatpak) decodes H.264 Go Live streams through an OpenH264 library it
       # downloads into its own cache. Its voice engine asks for the ABI-7 file

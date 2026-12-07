@@ -27,15 +27,22 @@
       # flags is defined in the home-manager block in home.nix.
       programs.music.package = pkgs.unstable.spotify;
 
-      # Discord comes from Flatpak, not nixpkgs: it self-updates, so it never
-      # hits the "update required" wall that blocks the native package whenever
-      # upstream ships a client bump ahead of nixpkgs. package = null keeps
-      # pkgs.discord out of the closure while the command still drives Super+C,
-      # the COMM launcher button (desktop.nix), the XFCE panel pin and the XFCE
-      # autostart (home.nix) — this line is the single switch for all of them.
+      # Vesktop is the chat role: its screen share can stream ONE app's audio via
+      # venmic/PipeWire (the official Linux client only offers the whole system
+      # mix). This role is the single switch for Super+C, the COMM launcher button
+      # (desktop.nix), the Super+F1 preset, the XFCE panel pin and the XFCE
+      # autostart (home.nix).
+      #
+      # Built at 1.7.2 (pkgs/vesktop): 1.7.0 added keybinds, and Vencord nags (and
+      # refuses support to) anything below 1.6.9 while 26.05 ships 1.6.5. Based on
+      # pkgs.unstable directly, not unstable-override, which would swap pkgs.vesktop
+      # for every consumer.
+      #
+      # The Discord Flatpak stays installed (services.flatpak list below) as the
+      # official-client fallback: `flatpak run com.discordapp.Discord`.
       programs.chat = {
-        package = null;
-        command = "flatpak run com.discordapp.Discord";
+        package = pkgs.callPackage ../../pkgs/vesktop { vesktop = pkgs.unstable.vesktop; };
+        exe = "vesktop";
       };
 
       # Alternative browser (Super+Alt+B) is Chromium here rather than the
