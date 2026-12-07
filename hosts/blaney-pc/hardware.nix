@@ -75,11 +75,11 @@
   # Same chip: btusb's own autosuspend off too (applies from the next boot).
   boot.extraModprobeConfig = "options btusb enable_autosuspend=n";
   # Auto-connect his earbuds when he turns them on: adapter always powered (also after
-  # a chip reset), page-scan kept fast so the buds' own reconnect lands, and bluez keeps
-  # retrying a device that dropped. The buds are paired + trusted, so no prompt.
+  # a chip reset), and bluez keeps retrying a device that dropped. The buds are paired
+  # + trusted, so no prompt. (No FastConnectable: its extra page scanning takes airtime
+  # the earbuds need; it made no difference to reconnecting, see earplugs-autoconnect.)
   hardware.bluetooth.powerOnBoot = true;
   hardware.bluetooth.settings = {
-    General.FastConnectable = true;
     Policy = {
       AutoEnable = true;
       ReconnectAttempts = 7;
