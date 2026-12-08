@@ -31,6 +31,7 @@
     ./game-servers.nix
     ./game-control.nix
     ./browser-puck.nix
+    ./prin-rpg.nix
     ./r62d.nix
     ./forgejo.nix
     ./game-backup.nix

@@ -41,7 +41,9 @@ in
         "/var/lib/game-servers"
         "/var/lib/vaultwarden"
         "/var/lib/hass"
-      ];
+      ]
+      # Principia RPG's online server: players' saves, accounts, reports (modules/nixos/homelab/prin-rpg.nix)
+      ++ lib.optional config.customConfig.homelab.prinRpg.enable "/var/lib/prin-rpg";
       exclude = [
         "/var/lib/hass/deps"
         "/var/lib/hass/tts"

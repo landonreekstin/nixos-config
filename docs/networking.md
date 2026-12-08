@@ -350,6 +350,20 @@ block in quick on wg0 from $lando_phone_priv
 The files from before this are `/etc/pf.conf.bak-before-phone-private` and
 `/etc/hostname.wg0.bak-before-phone-private`.
 
+### Principia RPG (port 24565)
+
+lando's game's online server (`modules/nixos/homelab/prin-rpg.nix`; the game's `docs/online.md`) runs on mini-server.
+Players join at **`192.168.1.76:24565`** (UDP, ENet). `/etc/pf.conf` needs one rule for WireGuard players, placed before
+the `<restricted_peers>` block:
+
+```
+pass in quick on wg0 proto udp from 10.10.0.0/24 to $nas_legacy_ip port 24565 rdr-to 192.168.100.103
+```
+
+No NAT: the server sees each player's own 10.10.0.x, and an account can be tied to it (`prin-rpg-admin add <name> --ip
+10.10.0.x`). The players' Windows build is on the public file drop (`http://192.168.1.76/public/prin-rpg/`), which
+restricted peers already reach.
+
 ### browser-puck (port 8787)
 
 The browser air-hockey game (`modules/nixos/homelab/browser-puck.nix`) runs on mini-server.
