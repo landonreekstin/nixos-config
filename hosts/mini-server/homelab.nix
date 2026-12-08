@@ -78,13 +78,9 @@
 
     browserPuck.enable = true;
 
-    # Principia RPG's online server (lando's game, its docs/online.md): a tagged release, players over WireGuard at
-    # 192.168.1.76:24565. On once v0.1.0 is tagged: the game's `make release V=0.1.0` prints the rev.
-    # prinRpg = {
-    #   enable = true;
-    #   version = "0.1.0";
-    #   rev = "<git rev-list -n1 v0.1.0>";
-    # };
+    # Principia RPG's online server (lando's game, its docs/online.md): the release in pkgs/prin-rpg/release.nix,
+    # players over WireGuard at 192.168.1.76:24565.
+    prinRpg.enable = true;
 
     # R62D (insideabush's 5v5 browser game) for every VPN player: http://192.168.1.76:6262
     r62d.enable = false;

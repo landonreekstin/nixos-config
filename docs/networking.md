@@ -360,9 +360,16 @@ the `<restricted_peers>` block:
 pass in quick on wg0 proto udp from 10.10.0.0/24 to $nas_legacy_ip port 24565 rdr-to 192.168.100.103
 ```
 
+and, for Main-LAN players on the same address (lando from gaming-pc):
+
+```
+pass in quick on re0 proto udp to $nas_legacy_ip port 24565 rdr-to 192.168.100.103
+```
+
 No NAT: the server sees each player's own 10.10.0.x, and an account can be tied to it (`prin-rpg-admin add <name> --ip
 10.10.0.x`). The players' Windows build is on the public file drop (`http://192.168.1.76/public/prin-rpg/`), which
-restricted peers already reach.
+restricted peers already reach. gaming-pc and blaney-pc have the same release as a launcher, `principia-rpg`
+(`modules/nixos/programs/prin-rpg.nix`; the pin, shared with the server, is `pkgs/prin-rpg/release.nix`).
 
 ### browser-puck (port 8787)
 

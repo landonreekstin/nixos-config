@@ -7,7 +7,7 @@
 # It runs a pinned release, never a checkout: `version` and `rev` name a tag (v<version>) the game's `make release`
 # pushed, fetched from Forgejo's own copy of the repo on this host, so no token is needed. Players run the Windows
 # build of the same tag (http://192.168.1.76/public/prin-rpg/), and the server lets in only its own version.
-# A new release: bump `version` and `rev` in hosts/mini-server/homelab.nix and rebuild.
+# A new release: pkgs/prin-rpg/release.nix (shared with the launcher on gaming-pc and blaney-pc), then rebuild.
 #
 # Players reach it at 192.168.1.76:24565 (UDP) over WireGuard: optiplex-fw redirects that alias's port to this host
 # (docs/networking.md "Principia RPG"). Accounts: `prin-rpg-admin add <name> --ip 10.10.0.x --dir /var/lib/prin-rpg`
@@ -17,6 +17,7 @@
 
 let
   cfg = config.customConfig.homelab.prinRpg;
+  release = import ../../../pkgs/prin-rpg/release.nix;
   dir = "/var/lib/prin-rpg";
   src = builtins.fetchGit {
     url = "file://${cfg.repo}";
@@ -34,12 +35,13 @@ in
     enable = mkEnableOption "Principia RPG's online server";
     version = mkOption {
       type = types.str;
-      example = "0.1.0";
-      description = "The release to run: the tag v<version>, as project.godot's config/version.";
+      default = release.version;
+      description = "The release to run: the tag v<version>, as project.godot's config/version (pkgs/prin-rpg/release.nix).";
     };
     rev = mkOption {
       type = types.str;
-      description = "The commit the tag v<version> points at (git rev-list -n1 v<version>).";
+      default = release.rev;
+      description = "The commit the tag v<version> points at (pkgs/prin-rpg/release.nix).";
     };
     repo = mkOption {
       type = types.str;

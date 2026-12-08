@@ -11,6 +11,7 @@
     ./batman.nix
     ./steel-horizon.nix
     ./sub-of-seas.nix
+    ./prin-rpg.nix
     ./r62d.nix
     ./vibenote.nix
     ./keyripple.nix
