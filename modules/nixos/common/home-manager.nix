@@ -458,6 +458,11 @@ in
           description = "Whether to enable a once-per-login desktop notification when the nixos-config repo has upstream updates.";
         };
       };
+      maxVolume = mkOption {
+        type = types.ints.between 100 400;
+        default = 100;
+        description = "Highest volume, in percent, that `volume-step` (the Hyprland volume keys and waybar scroll) will raise a sink to. Above 100 is a software boost.";
+      };
       audioBalance = {
         enable = mkOption {
           type = types.bool;
