@@ -38,6 +38,8 @@
       nightBrightness = 80;
       nightTemp = 5200;
     };
+    # He wanted his small bottom-monitor speaker louder than 100 % allows.
+    services.maxVolume = 300;
     services.audioBalance = {
       enable = true;
       left = 50;

@@ -27,11 +27,18 @@ let
     cur=$(pactl -f json list sinks | jq -r --arg d "$def" \
       '.[] | select(.name == $d) | "\(.properties["device.name"])/\(.active_port)"')
     # card<TAB>port<TAB>profile to switch to<TAB>label, one line per working output.
+    # A Bluetooth headset has two output ports (music "headset-output" and phone-call
+    # "headset-hf-output"); show it once, on the music port unless a call is running.
     list=$(pactl -f json list cards | jq -r '
-      .[] | . as $c | .ports | to_entries[]
-      | select(.value.direction == "output" or (.value.direction == null and (.key | test("output"))))
-      | select(.value.availability == "available"
-               or (($c.name | startswith("bluez")) and .value.availability != "not available"))
+      .[] | . as $c
+      | [ .ports | to_entries[]
+          | select(.value.direction == "output" or (.value.direction == null and (.key | test("output"))))
+          | select(.value.availability == "available"
+                   or (($c.name | startswith("bluez")) and .value.availability != "not available")) ]
+      | if ($c.name | startswith("bluez")) and length > 1
+        then [ (map(select(.value.profiles | index($c.active_profile))) + map(select(.value.profiles | any(startswith("a2dp")))) + .)[0] ]
+        else . end
+      | .[]
       | (if (.value.profiles | index($c.active_profile)) then $c.active_profile
          else ([.value.profiles[] | select($c.profiles[.].available) | {n: ., p: $c.profiles[.].priority}]
                | max_by(.p) | .n // empty) end) as $prof
@@ -97,7 +104,31 @@ let
   # Each time round it starts the glade that is installed *now*, so after a rebuild the glade can
   # switch itself to the new version when his Thunderstorm button is pressed (resume.py in pkgs/glade)
   # and come back where it was, instead of needing a restart by hand.
+  # XWayland (Steam, Proton games) lays the screens out side by side in the order Hyprland
+  # found them, not where they really sit. With the lower screen found first, the main
+  # screen's X position was 1600 pixels off its real one, so Steam's drop-down menus
+  # opened on the lower screen where they could not be clicked. Switching the other
+  # screens off and on once at login puts the main screen first, at the same spot in
+  # both layouts. Runs before the glade starts, so its lower-screen board is not lost.
+  monitorLine = m: "${m.identifier},${m.resolution},${m.position},${toString m.scale}"
+    + lib.optionalString (m.transform != null) ",transform,${m.transform}";
+  mainFirst = pkgs.writeShellScript "glade-main-monitor-first" ''
+    hc=hyprctl
+    first=$($hc monitors -j | ${pkgs.jq}/bin/jq -r '.[0] | .name, .description')
+    printf '%s\n' "$first" | ${pkgs.gnugrep}/bin/grep -qxF ${lib.escapeShellArg barOutput} && exit 0
+    ${lib.concatMapStrings (m: ''
+      $hc keyword monitor ${lib.escapeShellArg "${m.identifier},disable"} >/dev/null
+      sleep 1
+      $hc keyword monitor ${lib.escapeShellArg (monitorLine m)} >/dev/null
+    '') (lib.filter (m: m.name != "main") monitors)}
+    sleep 1
+  '';
+
   gladeDesktop = pkgs.writeShellScriptBin "glade-desktop" ''
+    ${lib.optionalString (mainMonitor != null && lib.length monitors > 1) mainFirst}
+    # Tell the dock (dock.nix) the screens are settled: it picks the lowest screen when it
+    # starts, and a screen switching off under it sent it to the top one.
+    touch "''${XDG_RUNTIME_DIR:-/tmp}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/glade-monitors-ready"
     while true; do
       exe="/etc/profiles/per-user/$USER/bin/glade"
       [ -x "$exe" ] || exe="${glade}/bin/glade"

@@ -78,6 +78,10 @@
 
     browserPuck.enable = true;
 
+    # Principia RPG's online server (lando's game, its docs/online.md): the release in pkgs/prin-rpg/release.nix,
+    # players over WireGuard at 192.168.1.76:24565.
+    prinRpg.enable = true;
+
     # R62D (insideabush's 5v5 browser game) for every VPN player: http://192.168.1.76:6262
     r62d.enable = false;
 
