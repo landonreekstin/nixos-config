@@ -27,11 +27,18 @@ let
     cur=$(pactl -f json list sinks | jq -r --arg d "$def" \
       '.[] | select(.name == $d) | "\(.properties["device.name"])/\(.active_port)"')
     # card<TAB>port<TAB>profile to switch to<TAB>label, one line per working output.
+    # A Bluetooth headset has two output ports (music "headset-output" and phone-call
+    # "headset-hf-output"); show it once, on the music port unless a call is running.
     list=$(pactl -f json list cards | jq -r '
-      .[] | . as $c | .ports | to_entries[]
-      | select(.value.direction == "output" or (.value.direction == null and (.key | test("output"))))
-      | select(.value.availability == "available"
-               or (($c.name | startswith("bluez")) and .value.availability != "not available"))
+      .[] | . as $c
+      | [ .ports | to_entries[]
+          | select(.value.direction == "output" or (.value.direction == null and (.key | test("output"))))
+          | select(.value.availability == "available"
+                   or (($c.name | startswith("bluez")) and .value.availability != "not available")) ]
+      | if ($c.name | startswith("bluez")) and length > 1
+        then [ (map(select(.value.profiles | index($c.active_profile))) + map(select(.value.profiles | any(startswith("a2dp")))) + .)[0] ]
+        else . end
+      | .[]
       | (if (.value.profiles | index($c.active_profile)) then $c.active_profile
          else ([.value.profiles[] | select($c.profiles[.].available) | {n: ., p: $c.profiles[.].priority}]
                | max_by(.p) | .n // empty) end) as $prof
