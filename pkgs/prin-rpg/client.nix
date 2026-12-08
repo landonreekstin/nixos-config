@@ -2,8 +2,9 @@
 #
 # Principia RPG for our own NixOS PCs: the pinned release (./release.nix) as players get it. It's the release's Linux
 # pack from the public file drop, run on nixpkgs' release runtime (godot.export-template, not the editor: the server turns
-# development builds away). Release runtimes won't take --main-pack, so the runtime is copied in as `principia-rpg` with
-# `principia-rpg.pck` beside it, which is where it looks. The account file: ~/.local/share/godot/app_userdata/
+# development builds away). Release runtimes won't take --main-pack, so the runtime is copied in as `principia-rpg-live`
+# with `principia-rpg-live.pck` beside it, which is where it looks. Named "Live Server" everywhere (Blaney, 2026-12-08)
+# so it's never mistaken for the launchers of the repo's own game (normal and dev). The account file: ~/.local/share/godot/app_userdata/
 # Principia RPG/prin-rpg.cfg (the game's docs/online.md).
 {
   lib,
@@ -19,7 +20,7 @@ let
   runtime = godot.export-template;
 in
 stdenvNoCC.mkDerivation {
-  pname = "principia-rpg";
+  pname = "principia-rpg-live";
   inherit (release) version;
 
   src = fetchurl {
@@ -34,30 +35,31 @@ stdenvNoCC.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    mkdir -p $out/libexec/principia-rpg $out/bin
-    cp ${runtime}/libexec/godot.linuxbsd.template_release.x86_64 $out/libexec/principia-rpg/principia-rpg
-    chmod +x $out/libexec/principia-rpg/principia-rpg
-    ln -s $src $out/libexec/principia-rpg/principia-rpg.pck
-    ln -s $out/libexec/principia-rpg/principia-rpg $out/bin/principia-rpg
+    mkdir -p $out/libexec/principia-rpg-live $out/bin
+    cp ${runtime}/libexec/godot.linuxbsd.template_release.x86_64 $out/libexec/principia-rpg-live/principia-rpg-live
+    chmod +x $out/libexec/principia-rpg-live/principia-rpg-live
+    ln -s $src $out/libexec/principia-rpg-live/principia-rpg-live.pck
+    ln -s $out/libexec/principia-rpg-live/principia-rpg-live $out/bin/principia-rpg-live
     runHook postInstall
   '';
 
   desktopItems = [
     (makeDesktopItem {
-      name = "principia-rpg";
-      desktopName = "Principia RPG";
-      comment = "The campus game, on the Prin server (pre-alpha ${release.version})";
-      exec = "principia-rpg";
+      name = "principia-rpg-live";
+      desktopName = "Principia RPG — Live Server";
+      genericName = "Live Server ${release.version}";
+      comment = "The released game on lando's online server (v${release.version}), as the friends play it; not the repo's dev build";
+      exec = "principia-rpg-live";
       icon = "applications-games";
       terminal = false;
       categories = [ "Game" "RolePlaying" ];
-      keywords = [ "principia" "lando" "blaney" ];
+      keywords = [ "principia" "live" "server" "online" "release" ];
     })
   ];
 
   meta = {
-    description = "Principia RPG (pinned release ${release.version})";
-    mainProgram = "principia-rpg";
+    description = "Principia RPG — Live Server (pinned release ${release.version})";
+    mainProgram = "principia-rpg-live";
     platforms = [ "x86_64-linux" ];
   };
 }

@@ -368,7 +368,7 @@ pass in quick on re0 proto udp to $nas_legacy_ip port 24565 rdr-to 192.168.100.1
 
 No NAT: the server sees each player's own 10.10.0.x, and an account can be tied to it (the game's `make add-player NAME=<name>
 IP=10.10.0.x`). The players' Windows build is on the public file drop (`http://192.168.1.76/public/prin-rpg/`), which
-restricted peers already reach. gaming-pc and blaney-pc have the same release as a launcher, `principia-rpg`
+restricted peers already reach. gaming-pc and blaney-pc have the same release as a launcher, `principia-rpg-live` ("Principia RPG — Live Server")
 (`modules/nixos/programs/prin-rpg.nix`; the pin, shared with the server, is `pkgs/prin-rpg/release.nix`).
 
 ### browser-puck (port 8787)
