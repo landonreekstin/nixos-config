@@ -83,6 +83,9 @@
       # (the address is filled in), with the homelab VPN on. Built from the pinned source
       # (pkgs/sub-of-seas). modules/nixos/programs/sub-of-seas.nix.
       sub-of-seas.enable = true;
+      # Principia RPG's pinned release, as the friends play it on lando's online server: "Principia RPG" in the start
+      # menu, with the homelab VPN on (pkgs/prin-rpg/release.nix). modules/nixos/programs/prin-rpg.nix.
+      prin-rpg.enable = true;
       # PC ports and recomps from the Quiver catalog, under Games in the start menu.
       # modules/nixos/programs/quiver.nix.
       quiver.enable = true;
