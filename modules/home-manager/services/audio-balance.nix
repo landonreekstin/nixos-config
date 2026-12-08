@@ -5,6 +5,7 @@ let
   pactl = "${pkgs.pulseaudio}/bin/pactl";
   awk = "${pkgs.gawk}/bin/awk";
   peak = lib.max cfg.left cfg.right;
+  maxRaw = customConfig.homeManager.services.maxVolume * 65536 / 100;
 
   # `volume-step` — change a sink's volume without flattening its channel balance.
   #
@@ -62,13 +63,13 @@ let
         | grep -oE ': [0-9]+ /' | grep -oE '[0-9]+' | tr '\n' ' ')
       [ -z "$RAW" ] && return 1
 
-      NEW=$(${awk} -v raw="$RAW" -v gains="$GAINS" -v peak=${toString peak} -v delta="$DELTA" 'BEGIN {
+      NEW=$(${awk} -v raw="$RAW" -v gains="$GAINS" -v peak=${toString peak} -v delta="$DELTA" -v limit=${toString maxRaw} 'BEGIN {
         n = split(raw, v, " "); ng = split(gains, g, " ")
         if (ng != n) ng = 0          # left/right on a sink that is not stereo: leave it
         m = 0
         for (i = 1; i <= n; i++) if (v[i] > m) m = v[i]
         target = m + delta * 65536 / 100
-        top = (m > 65536) ? m : 65536   # never raise past 100%, never cut an existing boost
+        top = (m > limit) ? m : limit   # never raise past maxVolume, never cut an existing boost
         if (target > top) target = top
         if (target < 0) target = 0
         out = ""
