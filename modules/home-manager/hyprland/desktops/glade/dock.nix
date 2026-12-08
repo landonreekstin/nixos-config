@@ -85,6 +85,12 @@ let
 
   # Kept up like the glade: if the dock ever exits it comes back after a moment.
   dockLoop = pkgs.writeShellScript "glade-dock-loop" ''
+    # Wait (up to 15 s) for glade-desktop to finish putting the main screen first
+    # (desktop.nix), so the dock is not placed on a screen about to switch off and on.
+    for _ in $(seq 30); do
+      [ -e "''${XDG_RUNTIME_DIR:-/tmp}/hypr/$HYPRLAND_INSTANCE_SIGNATURE/glade-monitors-ready" ] && break
+      sleep 0.5
+    done
     while true; do
       ${glade}/bin/glade-dock ${lib.escapeShellArg (builtins.toJSON favourites)} ${css} \
         > "''${XDG_RUNTIME_DIR:-/tmp}/glade-dock.log" 2>&1
