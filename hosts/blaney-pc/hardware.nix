@@ -58,7 +58,7 @@
     systemctl restart --no-block g915-teal.service
   '';
 
-  # Keep his G915 keys a soft Glade teal. Solaar can't make lighting stick over the
+  # Keep his G915 (and his wired G213, product c336) keys a soft Glade teal. Solaar can't make lighting stick over the
   # wireless receiver, but OpenRGB 1.1 drives it; without this the server grabs the
   # keyboard and the keys go dark. The server finds devices a while after it starts,
   # so wait for the keyboard to show up before setting it. Over the cable it is listed
@@ -71,6 +71,7 @@
   services.udev.extraRules = ''
     ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="46d/c33e/*", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart g915-replug.service"
     ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="46d/c547/*", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart g915-replug.service"
+    ACTION=="add|remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="46d/c336/*", RUN+="${pkgs.systemd}/bin/systemctl --no-block restart g915-replug.service"
 
     # Bluetooth chip (Realtek RTL8852BU USB combo, 13d3:3571): USB autosuspend makes it
     # freeze ("command tx timeout", USB reset) and drop every connected device (his
@@ -122,7 +123,7 @@
   };
 
   systemd.services.g915-teal = {
-    description = "Set the G915 keyboard lights to teal";
+    description = "Set the G915 / G213 keyboard lights to teal";
     after = [ "openrgb.service" ];
     requires = [ "openrgb.service" ];
     wantedBy = [ "multi-user.target" ];
@@ -131,17 +132,21 @@
     script = ''
       for _ in $(seq 60); do
         ids=$(openrgb --client localhost:6742 --list-devices 2>/dev/null \
-          | grep -E '^[0-9]+: .*G915' | cut -d: -f1 || true)
+          | grep -E '^[0-9]+: .*(G915|G213)' | cut -d: -f1 || true)
         if [ -n "$ids" ]; then
-          # The server can list one keyboard twice; set every entry.
+          # The server can list one keyboard twice; set every entry. His wired G213
+          # shows as two devices, one offering Direct and one only Static, so fall back
+          # to Static where Direct is not available.
           for id in $ids; do
-            openrgb --client localhost:6742 -d "$id" -m Direct -c 00B4A0 -b 100
+            openrgb --client localhost:6742 -d "$id" -m Direct -c 00B4A0 -b 100 2>&1 \
+              | grep -q "not available" \
+              && openrgb --client localhost:6742 -d "$id" -m Static -c 00B4A0 -b 100
           done
           exit 0
         fi
         sleep 2
       done
-      echo "G915 never showed up in OpenRGB" >&2
+      echo "No G915 or G213 showed up in OpenRGB" >&2
       exit 1
     '';
   };
