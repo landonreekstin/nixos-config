@@ -34,6 +34,7 @@
     ./r62d.nix
     ./forgejo.nix
     ./game-backup.nix
+    ./astroneer-snapshots.nix
     ./private-backup.nix
     ./private-tx.nix
     ./dns.nix

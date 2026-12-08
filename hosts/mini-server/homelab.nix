@@ -89,6 +89,8 @@
     # docs/hosts/atl-mini-pc.md, "Offsite backup".
     gameBackup.offsite.enable = false;
 
+    astroneerSnapshots.enable = true;
+
     localCA.enable = true;
     localCA.trustCA = true;
 
