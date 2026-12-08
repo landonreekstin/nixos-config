@@ -4,50 +4,25 @@
 # real live server. One headless Godot process is the host: Campus Security, the clock (which stops while nobody's on),
 # everyone's save, what they earn, and the reports players send from the Esc menu.
 #
-# It runs a pinned release, never a checkout: `version` and `rev` name a tag (v<version>) the game's `make release`
-# pushed, fetched from Forgejo's own copy of the repo on this host, so no token is needed. Players run the Windows
-# build of the same tag (http://192.168.1.76/public/prin-rpg/), and the server lets in only its own version.
-# A new release: pkgs/prin-rpg/release.nix (shared with the launcher on gaming-pc and blaney-pc), then rebuild.
+# It runs a pinned release, never a checkout: pkgs/prin-rpg/release.nix names the release the game's `make release`
+# made, whose pack (on http://192.168.1.76/public/prin-rpg/) is fetched by its hash: the very file gaming-pc's and
+# blaney-pc's launcher runs, and players run the Windows build of the same tag. The server lets in only its own version.
+# A new release: pkgs/prin-rpg/release.nix, then rebuild this host, gaming-pc and blaney-pc.
 #
 # Players reach it at 192.168.1.76:24565 (UDP) over WireGuard: optiplex-fw redirects that alias's port to this host
-# (docs/networking.md "Principia RPG"). Accounts: `prin-rpg-admin add <name> --ip 10.10.0.x --dir /var/lib/prin-rpg`
-# (or the game's `make add-player` from gaming-pc). Its folder is group prin-rpg, which lando is in, so the game's
+# (docs/networking.md "Principia RPG"). Accounts: the game's `make add-player` from gaming-pc
+# (its tools/server_admin.py, run here over ssh). Its folder is group prin-rpg, which lando is in, so the game's
 # `make reports` can take the reports over ssh.
 { config, lib, pkgs, ... }:
 
 let
   cfg = config.customConfig.homelab.prinRpg;
-  release = import ../../../pkgs/prin-rpg/release.nix;
   dir = "/var/lib/prin-rpg";
-  src = builtins.fetchGit {
-    url = "file://${cfg.repo}";
-    ref = "refs/tags/v${cfg.version}";
-    inherit (cfg) rev;
-  };
-  pkg = pkgs.callPackage ../../../pkgs/prin-rpg {
-    inherit src;
-    inherit (cfg) version;
-    godot = pkgs.unstable.godot_4;
-  };
+  pkg = pkgs.callPackage ../../../pkgs/prin-rpg { godot = pkgs.unstable.godot_4; };
 in
 {
   options.customConfig.homelab.prinRpg = with lib; {
     enable = mkEnableOption "Principia RPG's online server";
-    version = mkOption {
-      type = types.str;
-      default = release.version;
-      description = "The release to run: the tag v<version>, as project.godot's config/version (pkgs/prin-rpg/release.nix).";
-    };
-    rev = mkOption {
-      type = types.str;
-      default = release.rev;
-      description = "The commit the tag v<version> points at (pkgs/prin-rpg/release.nix).";
-    };
-    repo = mkOption {
-      type = types.str;
-      default = "/var/lib/forgejo/repositories/lando/prin-rpg.git";
-      description = "Forgejo's bare copy of the game's repo on this host.";
-    };
     port = mkOption {
       type = types.port;
       default = 24565;
@@ -63,14 +38,6 @@ in
       home = dir;
     };
     users.users.${config.customConfig.user.name}.extraGroups = [ "prin-rpg" ];
-
-    # root reads Forgejo's repo at evaluation (builtins.fetchGit); git refuses a repo another user owns without this
-    programs.git = {
-      enable = true;
-      config.safe.directory = [ cfg.repo ];
-    };
-
-    environment.systemPackages = [ pkg ]; # prin-rpg-admin
 
     systemd.services.prin-rpg = {
       description = "Principia RPG online server";
