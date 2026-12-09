@@ -111,6 +111,11 @@ insideabush's files (`modules/nixos/services/remote-admin.nix`):
   rebuild can do anything as root. The backstop is visibility: Blaney gets a desktop
   notification on every connect and disconnect (a pam_exec rule on sshd), and every sudo
   command is in the journal.
+- **Message Blaney** with `notify-blaney "message"` (or `notify-blaney "title" "message"`):
+  a desktop notification that stays up until he dismisses it. It is on the sudo allowlist
+  (it asks for your password), because only root can reach his session bus; `wall` can't
+  do this, since his desktop terminals aren't in utmp. It reports back if he has no desktop
+  session to send to.
 - **Work in your own clone**, `/home/lando/nixos-config` on blaney-pc, never in his. `rebuild`
   and `wt` there resolve to *his* tree (`MAIN_CONFIG`), so from the admin account rebuild
   with `sudo nixos-rebuild switch --flake ~/nixos-config#$(hostname) --impure`. Push a branch
