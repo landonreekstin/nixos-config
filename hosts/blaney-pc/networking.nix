@@ -48,6 +48,7 @@ in
       # Own file, not blaney-pc.yaml: it can be created from any host with just the public
       # keys, while editing an existing sops file needs the admin key (asus-laptop only).
       passwordSopsFile = ../../secrets/blaney-pc-admin.yaml;
+      notifyCommand = "notify-blaney";   # `notify-blaney "message"` pops up on his desktop
     };
 
     # Homelab VPN. Gated by blaneyWgVpn at the top of this file.

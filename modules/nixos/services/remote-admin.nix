@@ -18,6 +18,17 @@ let
   cfg = config.customConfig.services.remoteAdmin;
   owner = config.customConfig.user.name;
 
+  # Put a notification on the owner's desktop. Must run as root: the owner's session bus only
+  # accepts the owner, so this hops to them with runuser. Exits 3 without sending when they
+  # have no desktop session. Usage: <this> <app-name> <icon> <urgency> <title> <body>
+  sendToOwner = pkgs.writeShellScript "remote-admin-send-to-owner" ''
+    uid=$(${pkgs.coreutils}/bin/id -u ${owner} 2>/dev/null) || exit 3
+    [ -S "/run/user/$uid/bus" ] || exit 3   # owner not logged in to a desktop
+    exec ${pkgs.coreutils}/bin/timeout 5 ${pkgs.util-linux}/bin/runuser -u ${owner} -- \
+      ${pkgs.coreutils}/bin/env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+      ${pkgs.libnotify}/bin/notify-send --app-name="$1" --icon="$2" --urgency="$3" -- "$4" "$5"
+  '';
+
   # pam_exec runs this as root on every sshd session open/close. It must never block or fail
   # a login, so everything is best-effort and capped with a timeout.
   notifyOwner = pkgs.writeShellScript "remote-admin-notify" ''
@@ -27,13 +38,29 @@ let
       close_session) title="${cfg.displayName} disconnected"; body="${cfg.displayName}'s remote session has ended." ;;
       *) exit 0 ;;
     esac
-    uid=$(${pkgs.coreutils}/bin/id -u ${owner} 2>/dev/null) || exit 0
-    [ -S "/run/user/$uid/bus" ] || exit 0   # owner not logged in to a desktop
-    ${pkgs.coreutils}/bin/timeout 5 ${pkgs.util-linux}/bin/runuser -u ${owner} -- \
-      ${pkgs.coreutils}/bin/env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-      ${pkgs.libnotify}/bin/notify-send --app-name="Remote access" --icon=network-server \
-      "$title" "$body" >/dev/null 2>&1 || true
+    ${sendToOwner} "Remote access" network-server normal "$title" "$body" >/dev/null 2>&1 || true
     exit 0
+  '';
+
+  # The admin's way to message the owner: `<notifyCommand> "message"` or
+  # `<notifyCommand> "title" "message"`. Re-runs itself through sudo (it is on the allowlist
+  # below, so it asks for the admin's password) because only root can reach the owner's bus.
+  # Critical urgency, so it stays on screen until dismissed.
+  notifyCmd = pkgs.writeShellScriptBin cfg.notifyCommand ''
+    if [ "$(${pkgs.coreutils}/bin/id -u)" != 0 ]; then
+      exec /run/wrappers/bin/sudo /run/current-system/sw/bin/${cfg.notifyCommand} "$@"
+    fi
+    case $# in
+      1) title="Message from ${cfg.displayName}"; body=$1 ;;
+      2) title=$1; body=$2 ;;
+      *) echo "usage: ${cfg.notifyCommand} \"message\"   or   ${cfg.notifyCommand} \"title\" \"message\"" >&2; exit 2 ;;
+    esac
+    ${sendToOwner} "${cfg.displayName}" dialog-information critical "$title" "$body"
+    case $? in
+      0) echo "Sent to ${owner}'s desktop." ;;
+      3) echo "${owner} has no desktop session right now; nothing sent." >&2; exit 1 ;;
+      *) echo "notify-send failed." >&2; exit 1 ;;
+    esac
   '';
 in
 {
@@ -48,6 +75,12 @@ in
       type = types.str;
       default = "Lando";
       description = "How the admin is named in the owner's connect/disconnect notifications.";
+    };
+    notifyCommand = mkOption {
+      type = types.str;
+      default = "notify-${owner}";
+      defaultText = literalExpression ''"notify-''${config.customConfig.user.name}"'';
+      description = "Name of the admin's command for sending the owner a desktop notification.";
     };
     authorizedKeys = mkOption {
       type = types.listOf types.str;
@@ -89,9 +122,12 @@ in
       openssh.authorizedKeys.keys = cfg.authorizedKeys;
     };
 
+    environment.systemPackages = [ notifyCmd ];
+
     security.sudo.extraRules = [{
       users = [ cfg.user ];
-      commands = map (command: { inherit command; options = [ "PASSWD" ]; }) cfg.sudoCommands;
+      commands = map (command: { inherit command; options = [ "PASSWD" ]; })
+        (cfg.sudoCommands ++ [ "/run/current-system/sw/bin/${cfg.notifyCommand}" ]);
     }];
 
     services.openssh = {
