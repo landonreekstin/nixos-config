@@ -2,7 +2,8 @@
 { config, pkgs, lib, inputs, ... }: # inputs might not be needed here anymore unless ssh itself uses a flake input
 
 let
-  sshIsEnabled = config.customConfig.services.ssh.enable;
+  sshCfg = config.customConfig.services.ssh;
+  sshIsEnabled = sshCfg.enable;
 in
 {
   options.customConfig.services.ssh = with lib; {
@@ -12,21 +13,63 @@ in
       description = "Enable OpenSSH server."; 
     };
     # port = mkOption { type = types.port; default = 22; };
+
+    persistentSessions.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Drop every interactive SSH login into a persistent tmux session named `ssh`
+        (attach if it exists, else create). Disconnecting only detaches, so a long
+        `claude` task keeps running and the next SSH login lands back on it.
+        Bypass for one login with `ssh -t <host> NO_TMUX=1 bash -i`.
+      '';
+    };
   };
 
   # This module no longer imports vscode-server.
   # It only defines its own config block.
-  config = lib.mkIf sshIsEnabled {
-    services.openssh = {
-      enable = true; # Enable the actual SSH service
-      authorizedKeysInHomedir = true;
-      settings = {
-        PasswordAuthentication = false;
-        PermitRootLogin = "no";
-        # Keepalive settings to prevent idle connections from being dropped by firewalls/NAT
-        ClientAliveInterval = 60;
-        ClientAliveCountMax = 3;
+  config = lib.mkIf sshIsEnabled (lib.mkMerge [
+    {
+      services.openssh = {
+        enable = true; # Enable the actual SSH service
+        authorizedKeysInHomedir = true;
+        settings = {
+          PasswordAuthentication = false;
+          PermitRootLogin = "no";
+          # Keepalive settings to prevent idle connections from being dropped by firewalls/NAT
+          ClientAliveInterval = 60;
+          ClientAliveCountMax = 3;
+        };
       };
-    };
-  };
+    }
+
+    # Persistent sessions. logind's KillUserProcesses is false (NixOS default), so a
+    # tmux server outlives the SSH login that started it — nothing else is needed.
+    (lib.mkIf sshCfg.persistentSessions.enable {
+      programs.tmux = {
+        enable = true;
+        # The 500ms default makes Esc sluggish in TUIs like Claude Code.
+        escapeTime = 10;
+        historyLimit = 50000;
+        terminal = "tmux-256color";
+        extraConfig = ''
+          set -g mouse on
+          set -g allow-passthrough on
+          set -ga terminal-features ",*:RGB"
+          set -g status-left "[#H:#S] "
+          set -g status-left-length 40
+        '';
+      };
+
+      # Auto-attach only for a real interactive SSH login. Skipped for: `ssh host cmd`,
+      # scp/rsync (non-interactive), VS Code Remote terminals, shells already inside
+      # tmux, and NO_TMUX=1. `exec` so detaching (Ctrl-b d) ends the SSH connection.
+      programs.bash.interactiveShellInit = ''
+        if [[ $- == *i* && -n "$SSH_CONNECTION" && -z "$TMUX" && -z "''${NO_TMUX:-}" \
+              && "$TERM" != dumb && "''${TERM_PROGRAM:-}" != vscode && -t 0 ]]; then
+          exec ${config.programs.tmux.package}/bin/tmux new-session -A -s ssh
+        fi
+      '';
+    })
+  ]);
 }
