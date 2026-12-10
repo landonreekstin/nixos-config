@@ -91,6 +91,44 @@ let
     ${pkgs.procps}/bin/pkill -RTMIN+9 waybar # show the change straight away
   '';
 
+  # Which branch of this config the computer is on, for the bar (his ask, 2026-12-09). Normally a
+  # calm cyan board with the branch name; pink when there is more to it (changes not saved yet,
+  # GitHub out of step, behind main, a rebase stopped half way, work put aside), and pointing at
+  # it says what. Reads only what is on this computer (no fetching), so it is cheap every few seconds.
+  branchStatus = pkgs.writeShellScript "glade-branch-status" ''
+    export PATH=${lib.makeBinPath [ pkgs.git pkgs.jq pkgs.coreutils ]}
+    repo=${config.home.homeDirectory}/nixos-config
+    [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo '{"text":""}'; exit 0; }
+    g() { git -C "$repo" --no-optional-locks "$@" 2>/dev/null; }
+    branch=$(g symbolic-ref --short -q HEAD) || branch="(no branch)"
+    notes=()
+    gd=$(g rev-parse --absolute-git-dir)
+    if [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ]; then notes+=("A rebase stopped half way: it needs finishing"); fi
+    [ -f "$gd/MERGE_HEAD" ] && notes+=("A merge stopped half way: it needs finishing")
+    [ "$branch" = "(no branch)" ] && notes+=("Not on any branch right now")
+    changed=$(g status --porcelain | wc -l)
+    [ "$changed" -gt 0 ] && notes+=("$changed changed file(s) not saved to the branch yet")
+    if g rev-parse -q --verify '@{upstream}' >/dev/null; then
+      ahead=$(g rev-list --count '@{upstream}..HEAD'); behind=$(g rev-list --count 'HEAD..@{upstream}')
+      [ "$ahead" -gt 0 ] && notes+=("$ahead change(s) not on GitHub yet")
+      [ "$behind" -gt 0 ] && notes+=("GitHub has $behind newer change(s) for this branch")
+    elif [ "$branch" != "(no branch)" ]; then
+      notes+=("This branch is not on GitHub yet")
+    fi
+    if [ "$branch" != main ] && g rev-parse -q --verify origin/main >/dev/null; then
+      old=$(g rev-list --count HEAD..origin/main)
+      [ "$old" -gt 0 ] && notes+=("main has $old newer change(s) this branch does not have")
+    fi
+    stashes=$(g stash list | wc -l)
+    [ "$stashes" -gt 0 ] && notes+=("$stashes bit(s) of work put aside (stashed)")
+    if [ ''${#notes[@]} -eq 0 ]; then
+      jq -cn --arg b "$branch" '{text: ("⎇ " + $b), class: "calm", tooltip: ("On branch " + $b + "\nEverything is saved and up to date")}'
+    else
+      tip=$(printf '• %s\n' "''${notes[@]}")
+      jq -cn --arg b "$branch" --arg t "$tip" '{text: ("⎇ " + $b + " ✦"), class: "nuance", tooltip: ("On branch " + $b + "\n" + ($t | rtrimstr("\n")))}'
+    fi
+  '';
+
   # The bar goes on the main monitor only, like the XFCE taskbar: the glade's lower
   # monitor is the ground in front of the scene, and a bar along its top would cut
   # across the path where it carries on from the screen above. waybar takes an output
@@ -338,7 +376,7 @@ in
       output = lib.mkIf (barOutput != null) barOutput;
       modules-left = lib.mkForce [ "custom/glade-home" "custom/glade-apps" "custom/glade-games" ];
       modules-center = lib.mkForce [ "wlr/taskbar" ];
-      modules-right = lib.mkForce ([ "pulseaudio" "tray" ]
+      modules-right = lib.mkForce ([ "custom/branch" "pulseaudio" "tray" ]
         ++ lib.optional vpn.enable "custom/vpn" ++ [ "clock" "custom/power" ]);
 
       "custom/glade-home" = {
@@ -371,6 +409,11 @@ in
         on-click = "${pkgs.pavucontrol}/bin/pavucontrol";
         on-click-right = "${soundOutputs}";
         scroll-step = 5;
+      };
+      "custom/branch" = {
+        exec = "${branchStatus}";
+        return-type = "json";
+        interval = 5;
       };
       "custom/vpn" = lib.mkIf vpn.enable {
         exec = "${vpnStatus}";
