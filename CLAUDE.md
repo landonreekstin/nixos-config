@@ -101,6 +101,14 @@ Defined in their own module, `modules/nixos/common/blaney-commands.nix` (gated o
 - `blaney-help` - Prints a curated one-line cheat-sheet of the commands insideabush uses. **This is the user-facing command index — keep it in sync when adding/removing blaney commands.**
 - `sync` - **Deprecated alias for `update`**, blaney-pc only. Prints a notice pointing at the new name, then runs `update`. Everywhere else `sync` is coreutils' disk-flush again. Remove once the new name has stuck.
 
+### Persistent SSH sessions (tmux)
+
+On every SSH-enabled host, an interactive SSH login `exec`s into a persistent tmux session
+named `ssh` (`customConfig.services.ssh.persistentSessions.enable`, default on, in
+`modules/nixos/services/ssh.nix`). Disconnecting only detaches, so a long `claude` run keeps
+going; the next login reattaches. `ssh host cmd`, scp/rsync and VS Code Remote terminals are
+untouched. For a plain shell: `ssh -t <host> NO_TMUX=1 bash -i`.
+
 ### NixOS Rebuild Commands
 
 **CRITICAL: Always use the `rebuild` command instead of manually running `nixos-rebuild`.** The `rebuild` command automatically detects the current host and uses the correct flake target. Manually specifying the wrong hostname (e.g., `--flake .#blaney-pc` on `gaming-pc`) will apply the wrong configuration, potentially removing the user account and causing system boot failures.
