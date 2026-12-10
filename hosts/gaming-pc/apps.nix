@@ -161,7 +161,6 @@
         kitty
         pavucontrol
         gnome-disk-utility
-        tmux
         mgba
 
         # pupdate and flashgbx now live in the `emulation` devShell, not here:
