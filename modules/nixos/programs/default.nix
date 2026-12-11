@@ -19,5 +19,6 @@
     ./claude-code.nix
     ./vibe-projects.nix
     ./comfyui.nix
+    ./local-llm.nix
   ];
 }
