@@ -102,13 +102,18 @@ let
         --ro-bind /run/current-system /run/current-system
         --tmpfs /home
         --dir "$HOME"
-        --bind "$proj" "$proj"
-        --chdir "$PWD"
         --setenv OPENCODE_SANDBOX 1
         --unsetenv SSH_AUTH_SOCK --unsetenv GPG_AGENT_INFO
         --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv XDG_RUNTIME_DIR
         --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY
       )
+      # Read-only reference trees first, so a project inside one is still read-write
+      # (later binds win).
+      ro_paths=(${lib.escapeShellArgs cfg.opencode.readOnlyPaths})
+      for p in "''${ro_paths[@]}"; do
+        bw+=(--ro-bind-try "$p" "$p")
+      done
+      bw+=(--bind "$proj" "$proj" --chdir "$PWD")
       for d in "''${state[@]}"; do bw+=(--bind "$d" "$d"); done
       for f in "$HOME/.gitconfig" "$HOME/.config/git"; do bw+=(--ro-bind-try "$f" "$f"); done
 
@@ -306,6 +311,16 @@ in
           unless `--net`). `opencode-unsafe` runs it without one.
         '';
       };
+      readOnlyPaths = mkOption {
+        type = types.listOf types.str;
+        default = [ "${config.customConfig.user.home}/nixos-config" ];
+        defaultText = literalExpression ''[ "''${customConfig.user.home}/nixos-config" ]'';
+        description = ''
+          Paths the sandboxed opencode can read but not change, wherever it is started
+          (e.g. this config, so the agent knows how the machine is set up). Missing ones
+          are skipped. A project inside one of them is still read-write.
+        '';
+      };
       allowedCommands = mkOption {
         type = types.listOf types.str;
         default = [
@@ -442,7 +457,10 @@ in
             permission = {
               edit = "ask";
               webfetch = "deny";
-              external_directory = "deny";
+              # Outside the project only the read-only reference trees (writes there fail on
+              # the read-only mount anyway).
+              external_directory = { "*" = "deny"; } // lib.genAttrs
+                (lib.concatMap (p: [ p "${p}/*" ]) cfg.opencode.readOnlyPaths) (_: "allow");
               bash = {
                 "*" = "ask";
               } // lib.genAttrs cfg.opencode.allowedCommands (_: "allow");

@@ -111,7 +111,8 @@ sandbox** (`opencode.sandbox`, on by default):
 
 | Inside | Not inside |
 |---|---|
-| the project: the git top level of where you start it (or that folder), read-write | the rest of `$HOME`: `~/.ssh`, other projects, `~/nixos-config` |
+| the project: the git top level of where you start it (or that folder), read-write | the rest of `$HOME`: `~/.ssh`, other projects |
+| `~/nixos-config`, read-only (`opencode.readOnlyPaths`), so it knows how this machine is set up. Started *inside* it, it is the project and read-write. | |
 | `/nix/store`, `/etc`, `/run/current-system`, read-only, plus the nix daemon socket | `/run/user`: no ssh-agent, D-Bus or Wayland |
 | opencode's own config, state and cache dirs, and `~/.gitconfig` (read-only) | the network: only Ollama gets in (`--net` lifts this) |
 
