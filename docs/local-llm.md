@@ -7,7 +7,7 @@ A private, offline LLM stack on **gaming-pc** (`customConfig.programs.localLlm`,
 |---|---|---|
 | Ollama (CUDA) | runs the models, API on `127.0.0.1:11434` only | `ollama.service` |
 | Open WebUI | ChatGPT-style web chat, history kept on gaming-pc | `open-webui.service` |
-| opencode | terminal coding agent (like Claude Code), talks to Ollama | run `opencode` in a project |
+| opencode | terminal coding agent (like Claude Code), talks to Ollama, sandboxed | run `opencode` in a project |
 
 Both services start at boot. An idle model leaves VRAM after `keepAlive` (5 min), so they
 can stay running while you game. To free VRAM right away: `ollama stop <model>`.
@@ -54,8 +54,8 @@ Nothing about models is in Nix or git. `llm-pull` stops the offline server and s
 back, even if you Ctrl+C. No chats go through it.
 
 ```bash
-llm-pull qwen3:14b                                   # from the Ollama library
-llm-pull hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M   # any GGUF on Hugging Face
+llm-pull gpt-oss:20b                                 # from the Ollama library
+llm-pull hf.co/<org>/<repo>-GGUF:Q4_K_M              # any GGUF on Hugging Face
 llm-pull nomic-embed-text                            # needed for "chat with a document"
 ollama list                                          # what's installed
 ollama rm <model>                                    # delete one
@@ -66,15 +66,25 @@ After a pull, refresh Open WebUI and the model shows up in its picker.
 
 ### What fits (16 GB VRAM, 62 GB RAM)
 
-Rough guide. A model bigger than VRAM still runs, but layers spill to the CPU and it's slower.
+Checked against the Ollama library in December 2026. A model bigger than free VRAM still
+runs, but layers spill to the CPU and it gets slower. MoE models (few active parameters)
+cope with spilling much better than dense ones.
 
-- **General chat:** an 8B–14B model at Q4/Q5 (e.g. `qwen3:14b`, `gemma3:12b`) fits in
-  VRAM fully and runs fast. Around 24B at Q4 (e.g. `mistral-small`) fits too, but tightly.
-- **Coding / agentic:** `qwen3-coder:30b` (a 30B MoE with only ~3B active). At Q4 it is ~19 GB,
-  so a little spills to RAM, but MoE stays usable. That's the best fit for opencode here.
+| Use | Model | Download | Notes |
+|---|---|---|---|
+| opencode / agentic coding | `gpt-oss:20b` | 14 GB | Reliable tool calls, fully on the GPU. **Installed, opencode's default.** |
+| coding alternative | `devstral-small-2` | 15 GB | Agentic-coding model, 24B dense, right at the VRAM edge |
+| general chat | `gemma4:26b` | 16–19 GB | MoE, 3.8B active, reads images. **Installed.** `gemma4:12b` (8 GB) fits fully |
+| chat alternative | `qwen3.8:27b` | 18 GB | dense, so spilling costs more |
+| strongest overall | `qwen4:35b-a3b` | 37 GB | MoE, 3B active, runs mostly from RAM. Needs Ollama 0.40.21+ (nixpkgs has 0.40.3) |
+
+- A model newer than the packaged Ollama fails to load with an "unknown architecture"
+  error. That means waiting for nixpkgs, or overriding the ollama package's version.
+- Close games and ComfyUI first. Whatever they hold in VRAM pushes models into RAM.
 - Agents need a big context window. Ollama is set to 32k tokens for every model
-  (`contextLength`, with flash attention and a q8 KV cache). If a model spills to RAM,
-  lowering it frees VRAM. If an agent loses track of the task, raise it.
+  (`contextLength`, with flash attention and a q8 KV cache), which costs about 1–2 GB of
+  VRAM on top of the download size. If a model spills to RAM, lowering it frees VRAM. If an
+  agent loses track of the task, raise it.
 
 Set your expectations: local models of this size are far behind Claude on multi-step agentic
 work. They're good for questions, explanations and single-file edits.
@@ -85,14 +95,46 @@ List the models opencode should offer in `hosts/gaming-pc/apps.nix` (tags only, 
 first one is the default), then rebuild:
 
 ```nix
-localLlm.opencode.models = [ "qwen3-coder:30b" ];
+localLlm.opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
 ```
 
-Then run `opencode` inside a project. Sessions are stored in `~/.local/share/opencode`.
-The config is `~/.config/opencode/opencode.json` (managed by home-manager).
+Sessions are stored in `~/.local/share/opencode`. The config is
+`~/.config/opencode/opencode.json` (managed by home-manager). The provider package
+(`@ai-sdk/openai-compatible`) was downloaded from npm once into
+`~/.config/opencode/node_modules`. If that folder is ever wiped, run `opencode --net` once to
+fetch it again.
 
-opencode loads the `@ai-sdk/openai-compatible` provider package from npm the first time
-it's used. That download is code, not your prompts.
+### The sandbox
+
+A local model makes more mistakes than Claude, so **`opencode` runs inside a bubblewrap
+sandbox** (`opencode.sandbox`, on by default):
+
+| Inside | Not inside |
+|---|---|
+| the project: the git top level of where you start it (or that folder), read-write | the rest of `$HOME`: `~/.ssh`, other projects, `~/nixos-config` |
+| `/nix/store`, `/etc`, `/run/current-system`, read-only, plus the nix daemon socket | `/run/user`: no ssh-agent, D-Bus or Wayland |
+| opencode's own config, state and cache dirs, and `~/.gitconfig` (read-only) | the network: only Ollama gets in (`--net` lifts this) |
+
+It refuses to start in `$HOME` itself or a folder above it. It also **asks before every
+file edit and every shell command**, except read-only ones like `ls`, `cat`, `grep`,
+`git status/diff/log` (`opencode.allowedCommands`). Web fetches and paths outside the
+project are denied.
+
+```bash
+cd ~/projects/thing && opencode      # sandboxed, offline (Ollama only)
+opencode --net                       # sandboxed, with internet (npm install, docs)
+opencode-unsafe                      # no sandbox at all
+```
+
+- **Toolchains:** enter the project's dev shell first (`nix develop`, then `opencode`).
+  The sandbox inherits its PATH, and the store paths are visible. Running `nix develop`
+  *inside* works only for inputs already in the store, unless you use `--net`.
+- **Undo:** git is the safety net. Commit before a session, and opencode's `/undo` reverts its
+  last change. The agent can't push (no keys, no network), so your remote stays a clean copy.
+  Its own git commands can still rewrite the project's `.git`.
+- **What it doesn't stop:** this guards against mistakes, not against a hostile agent. The
+  nix daemon can still fetch from the internet on its behalf, and anything inside the
+  project is fair game.
 
 ## Where things live
 
