@@ -107,6 +107,20 @@
         private.dir = "/mnt/nas-private/generated";
       };
 
+      # Local LLM, offline: Ollama + Open WebUI (http://localhost:8080, and over wg-nas at
+      # http://10.10.0.11:8080) + opencode. Weights live on /mnt/games (/ is nearly full),
+      # pulled with `llm-pull`, never in Nix. modules/nixos/programs/local-llm.nix,
+      # docs/local-llm.md.
+      localLlm = {
+        enable = true;
+        modelsDir = "/mnt/games/llm/ollama";
+        interfaces = [ "wg-nas" ];
+        allowedSources = [ "10.10.0.2/32" "10.10.0.18/32" ];
+        corsAddresses = [ "10.10.0.11" ];   # wg-nas
+        # Tags only (pull with llm-pull first); the first is opencode's default.
+        opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
+      };
+
       # PC ports and recomps from the Quiver catalog (modules/nixos/programs/quiver.nix).
       quiver.enable = true;
 
