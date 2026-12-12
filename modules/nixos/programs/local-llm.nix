@@ -43,6 +43,109 @@ let
     inherit (pkgs.opencode) meta;
   };
 
+  # `opencode` = opencode inside a bubblewrap sandbox; `opencode-unsafe` = without one.
+  # Local models make more mistakes than Claude, so the agent only sees:
+  #   - the project (git top level of $PWD, else $PWD), read-write
+  #   - /nix/store, /etc, /run/current-system, read-only (tools still work, and a dev shell
+  #     entered *before* starting opencode is inherited), and the nix daemon socket
+  #   - its own state (~/.config, ~/.local/share, ~/.local/state, ~/.cache opencode dirs)
+  #   - ~/.gitconfig read-only, so commits get your name
+  # Not the rest of $HOME: no ~/.ssh, no other projects, no nixos-config, no
+  # /run/user (no ssh-agent, D-Bus or Wayland). No network either, unless `--net` is given:
+  # Ollama is reached through a unix-socket bridge (socat) into the sandbox's own loopback.
+  # It guards against mistakes, not a hostile agent: the nix daemon can still fetch things.
+  opencodeUnsafe = pkgs.writeShellScriptBin "opencode-unsafe" ''
+    exec ${opencodePkg}/bin/opencode "$@"
+  '';
+
+  opencodeSandbox = pkgs.writeShellApplication {
+    name = "opencode";
+    # The bash -c body is single-quoted on purpose: it expands inside the sandbox.
+    excludeShellChecks = [ "SC2016" ];
+    runtimeInputs = [ pkgs.bubblewrap pkgs.socat pkgs.git pkgs.coreutils ];
+    text = ''
+      net=0
+      args=()
+      for a in "$@"; do
+        case "$a" in
+          --net) net=1 ;;
+          *) args+=("$a") ;;
+        esac
+      done
+
+      if [ "$(id -u)" -eq 0 ]; then
+        echo "opencode: run it as your own user, not root (or use opencode-unsafe)." >&2
+        exit 1
+      fi
+
+      proj=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+      home=$(realpath "$HOME")
+      case "$home/" in
+        "$proj"/*)
+          echo "opencode: '$proj' contains your home directory; run it inside a project folder." >&2
+          exit 1 ;;
+      esac
+
+      state=("$HOME/.config/opencode" "$HOME/.local/share/opencode"
+             "$HOME/.local/state/opencode" "$HOME/.cache/opencode")
+      mkdir -p "''${state[@]}"
+
+      bw=(
+        --unshare-all --die-with-parent --cap-drop ALL
+        --ro-bind /nix/store /nix/store
+        --ro-bind /nix/var/nix/daemon-socket /nix/var/nix/daemon-socket
+        --ro-bind /etc /etc
+        --ro-bind /bin /bin
+        --ro-bind /usr /usr
+        --proc /proc --dev /dev --tmpfs /tmp
+        --tmpfs /run
+        --ro-bind /run/current-system /run/current-system
+        --tmpfs /home
+        --dir "$HOME"
+        --bind "$proj" "$proj"
+        --chdir "$PWD"
+        --setenv OPENCODE_SANDBOX 1
+        --unsetenv SSH_AUTH_SOCK --unsetenv GPG_AGENT_INFO
+        --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv XDG_RUNTIME_DIR
+        --unsetenv WAYLAND_DISPLAY --unsetenv DISPLAY
+      )
+      for d in "''${state[@]}"; do bw+=(--bind "$d" "$d"); done
+      for f in "$HOME/.gitconfig" "$HOME/.config/git"; do bw+=(--ro-bind-try "$f" "$f"); done
+
+      if [ "$net" -eq 1 ]; then
+        echo "opencode: sandboxed, network ON (--net), project: $proj" >&2
+        exec bwrap "''${bw[@]}" --share-net ${opencodePkg}/bin/opencode "''${args[@]}"
+      fi
+
+      # No network: bridge Ollama in through a unix socket.
+      bridge=$(mktemp -d)
+      socat "UNIX-LISTEN:$bridge/ollama.sock,fork" "TCP:127.0.0.1:${ollamaPort}" 2>/dev/null &
+      socat_pid=$!
+      trap 'kill "$socat_pid" 2>/dev/null; rm -rf "$bridge"' EXIT
+      for _ in $(seq 1 50); do [ -S "$bridge/ollama.sock" ] && break; sleep 0.05; done
+
+      echo "opencode: sandboxed, network OFF (only Ollama; --net to allow), project: $proj" >&2
+      bwrap "''${bw[@]}" --bind "$bridge" /run/ollama-bridge \
+        ${pkgs.bash}/bin/bash -c '
+          ${pkgs.socat}/bin/socat TCP-LISTEN:${ollamaPort},bind=127.0.0.1,reuseaddr,fork \
+            UNIX-CONNECT:/run/ollama-bridge/ollama.sock &
+          for _ in $(seq 1 50); do
+            (exec 3<>/dev/tcp/127.0.0.1/${ollamaPort}) 2>/dev/null && break
+            sleep 0.05
+          done
+          ${opencodePkg}/bin/opencode "$@"
+        ' opencode "''${args[@]}"
+    '';
+  };
+
+  opencodeHmPkg = if cfg.opencode.sandbox then
+    pkgs.symlinkJoin {
+      name = "opencode-sandboxed-${pkgs.opencode.version}";
+      paths = [ opencodeSandbox opencodeUnsafe ];
+      meta.mainProgram = "opencode";
+    }
+  else opencodePkg;
+
   printUrls = ''
     echo "  here:        http://localhost:${webuiPort}"
     ifaces=(${lib.escapeShellArgs cfg.interfaces})
@@ -195,6 +298,25 @@ in
           one is the default. Only names go here, never weights.
         '';
       };
+      sandbox = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Make `opencode` run inside a bubblewrap sandbox (project folder only, no network
+          unless `--net`). `opencode-unsafe` runs it without one.
+        '';
+      };
+      allowedCommands = mkOption {
+        type = types.listOf types.str;
+        default = [
+          "ls*" "pwd" "cat *" "head *" "tail *" "wc *" "grep *" "rg *" "find *" "tree*"
+          "git status*" "git diff*" "git log*" "git show*" "git branch" "git blame *"
+        ];
+        description = ''
+          opencode bash patterns that run without asking (read-only commands). Everything
+          else, and every file edit, asks first.
+        '';
+      };
     };
   };
 
@@ -311,10 +433,20 @@ in
       (cfg.opencode.enable && config.customConfig.homeManager.enable) {
         programs.opencode = {
           enable = true;
-          package = opencodePkg;
+          package = opencodeHmPkg;
           settings = {
             autoupdate = false;
             share = "disabled";
+            # Ask before every edit and shell command, except read-only ones. opencode
+            # applies the LAST matching bash pattern, and Nix sorts keys, so "*" comes first.
+            permission = {
+              edit = "ask";
+              webfetch = "deny";
+              external_directory = "deny";
+              bash = {
+                "*" = "ask";
+              } // lib.genAttrs cfg.opencode.allowedCommands (_: "allow");
+            };
             enabled_providers = [ "ollama" ];
             provider.ollama = {
               npm = "@ai-sdk/openai-compatible";

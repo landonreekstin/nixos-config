@@ -117,6 +117,8 @@
         interfaces = [ "wg-nas" ];
         allowedSources = [ "10.10.0.2/32" "10.10.0.18/32" ];
         corsAddresses = [ "10.10.0.11" ];   # wg-nas
+        # Tags only (pull with llm-pull first); the first is opencode's default.
+        opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
       };
 
       # PC ports and recomps from the Quiver catalog (modules/nixos/programs/quiver.nix).
