@@ -13,6 +13,10 @@
 # (docs/networking.md "Principia RPG"). Accounts: the game's `make add-player` from gaming-pc
 # (its tools/server_admin.py, run here over ssh). Its folder is group prin-rpg, which lando is in, so the game's
 # `make reports` can take the reports over ssh.
+#
+# It does not start at boot: start and stop it from the game-control dashboard (http://192.168.1.76:8080, its
+# "Principia RPG" tile; game-control.nix). No idle watchdog: nothing outside the game can count its players yet.
+# `autoStart = true` brings back starting at boot.
 { config, lib, pkgs, ... }:
 
 let
@@ -28,6 +32,11 @@ in
       default = 24565;
       description = "UDP port the game listens on (Net.PORT in the game).";
     };
+    autoStart = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Start at boot, instead of only from the game-control dashboard.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -42,7 +51,7 @@ in
     systemd.services.prin-rpg = {
       description = "Principia RPG online server";
       after = [ "network.target" ];
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = lib.optional cfg.autoStart "multi-user.target";
       environment = {
         HOME = dir;
         XDG_DATA_HOME = "${dir}/.local/share";
