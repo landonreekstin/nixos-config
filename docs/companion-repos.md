@@ -170,8 +170,10 @@ Package: `pkgs/game-control/default.nix` (just the pinned source), run by
 
 The FastAPI game-server dashboard (`app.py` + `templates/`). The server tiles are the
 `SERVERS` table in `app.py`, so adding a game server means a commit there as well as the
-container in `modules/nixos/homelab/game-servers.nix`. Bump like hyprland-keys below (repo
-name `game-control`), then rebuild on mini-server and load the dashboard to verify.
+container in `modules/nixos/homelab/game-servers.nix`. A tile can also be a plain systemd
+unit (`"unit": "<name>"` in place of `"container"`, e.g. prin-rpg), with no
+player count or idle watchdog. Bump like hyprland-keys below (repo name `game-control`),
+then rebuild on mini-server and load the dashboard to verify.
 
 ## browser-puck
 
