@@ -9,8 +9,29 @@ A private, offline LLM stack on **gaming-pc** (`customConfig.programs.localLlm`,
 | Open WebUI | ChatGPT-style web chat, history kept on gaming-pc | `open-webui.service` |
 | opencode | terminal coding agent (like Claude Code), talks to Ollama, sandboxed | run `opencode` in a project |
 
-Both services start at boot. An idle model leaves VRAM after `keepAlive` (5 min), so they
-can stay running while you game. To free VRAM right away: `ollama stop <model>`.
+Ollama starts at boot. **Open WebUI does not**: the chats live on an encrypted partition, so it
+only runs while that is unlocked (see [Unlock first](#unlock-first-private-local)). An idle
+model leaves VRAM after `keepAlive` (5 min), so Ollama can stay running while you game. To free VRAM right away: `ollama stop <model>`.
+
+## Unlock first: `private-local`
+
+Every prompt and reply (Open WebUI's accounts, chats, uploads and document embeddings, and
+opencode's sessions and prompt history) is kept on **`private-local`**, a LUKS partition on
+gaming-pc (`nvme0n1p5`, `customConfig.hardware.privateLocal`,
+`modules/nixos/hardware/private-local.nix`). It is never unlocked at boot. It works like
+`private-share`: the command asks for the partition's own passphrase, not your sudo password.
+
+```bash
+private-local       # unlock, mount at /mnt/private-local, start Open WebUI
+private-local -s    # locked or unlocked?
+private-local -u    # stop Open WebUI, unmount, lock
+```
+
+While it is locked, Open WebUI is stopped and `opencode` / `opencode-unsafe` refuse to start,
+so nothing is ever written to an unencrypted disk. Quit opencode before `private-local -u`.
+Otherwise the unmount is refused and the command lists what is still using it. Ollama keeps
+running either way, because it stores no prompts. `llm-status` shows whether the partition is
+unlocked. Set by `localLlm.private.dir` in `hosts/gaming-pc/apps.nix`.
 
 ## Reaching it
 
@@ -101,7 +122,8 @@ first one is the default), then rebuild:
 localLlm.opencode.models = [ "gpt-oss:20b" "qwen4:35b-a3b" "gemma4:26b" ];
 ```
 
-Sessions are stored in `~/.local/share/opencode`. The config is
+Sessions are stored in `~/.local/share/opencode`, a symlink into the encrypted partition (see
+[Where things live](#where-things-live)). The config is
 `~/.config/opencode/opencode.json` (managed by home-manager). The provider package
 (`@ai-sdk/openai-compatible`) was downloaded from npm once into
 `~/.config/opencode/node_modules`. If that folder is ever wiped, run `opencode --net` once to
@@ -145,11 +167,13 @@ opencode-unsafe                      # no sandbox at all
 | What | Where |
 |---|---|
 | model weights | `/mnt/games/llm/ollama` |
-| Open WebUI chats, accounts, uploads | `/var/lib/open-webui` (a DynamicUser StateDirectory, so it's really `/var/lib/private/open-webui`) |
-| opencode sessions | `~/.local/share/opencode` |
-| `ollama run` CLI history | `~/.ollama/history` |
+| Open WebUI chats, accounts, uploads | `/mnt/private-local/llm/open-webui` (owned by the `open-webui` system user) |
+| opencode sessions, logs | `/mnt/private-local/llm/opencode/share`, linked from `~/.local/share/opencode` |
+| opencode prompt state | `/mnt/private-local/llm/opencode/state`, linked from `~/.local/state/opencode` |
+| `ollama run` CLI history | none: `OLLAMA_NOHISTORY=1` |
 
-All of it is on gaming-pc's local disks, and none of it is in git.
+All of it is on gaming-pc's own disks, and none of it is in git. Only the weights are on an
+unencrypted disk.
 
 ## Building it
 
