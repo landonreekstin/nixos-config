@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/programs/local-llm.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, inputs, ... }:
 
 # A local LLM stack that never talks to the internet: Ollama (CUDA) serves the models,
 # Open WebUI is the chat UI, and opencode is a terminal coding agent pointed at Ollama.
@@ -25,7 +25,18 @@ let
   webuiPort = toString cfg.webuiPort;
   ollamaPort = toString cfg.ollamaPort;
 
-  ollamaPkg = pkgs.ollama-cuda.override { inherit (cfg) cudaArches; };
+  # Newest Ollama we can get: new model architectures (Qwen4 needs 0.40.21+) land in
+  # Ollama long before the stable channel picks them up. inputs.nixpkgs-ollama is a
+  # floor; nixpkgs-unstable wins once it is at least as new.
+  ollamaFloor = (import inputs.nixpkgs-ollama {
+    system = pkgs.stdenv.hostPlatform.system;
+    config = pkgs.config;
+  }).ollama-cuda;
+  ollamaBase =
+    if lib.versionAtLeast pkgs.unstable.ollama-cuda.version ollamaFloor.version
+    then pkgs.unstable.ollama-cuda
+    else ollamaFloor;
+  ollamaPkg = ollamaBase.override { inherit (cfg) cudaArches; };
 
   # opencode with the remote bits off: no models.dev catalogue fetch, no LSP downloads, no
   # default (cloud-auth) plugins. nixpkgs' own wrapper already disables autoupdate.
