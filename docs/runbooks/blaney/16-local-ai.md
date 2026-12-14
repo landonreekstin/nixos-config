@@ -16,13 +16,10 @@ on with blaney-pc's hardware values.
 - `modules/nixos/hardware/private-local.nix` (`customConfig.hardware.privateLocal`)
 - the gaming-pc settings to copy: `hosts/gaming-pc/apps.nix` (`localLlm = { … }`) and `hosts/gaming-pc/hardware.nix` (`privateLocal.enable`)
 
-**Before anything else, check this is ready.** Both of these must succeed on `origin/main`:
-- `git show origin/main:modules/nixos/hardware/private-local.nix` (the encrypted-drive command)
-- `git show origin/main:flake.nix | grep nixpkgs-ollama` (the newer Ollama that the `qwen4` model
-  needs, which arrives with the 2026-W51 weekly update)
-
-If either is missing, lando's update hasn't merged yet. Stop. Tell Blaney "this one isn't ready yet,
-try again after the next update", and don't open a PR.
+Everything this needs is already on `main`:
+- `private-local`
+- `localLlm.private.*`
+- the `nixpkgs-ollama` input, which supplies the newer Ollama that `qwen4` needs
 
 ## Part 1: config, models, checks (Claude, can run unattended)
 
