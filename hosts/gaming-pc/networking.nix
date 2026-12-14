@@ -77,6 +77,10 @@ in
   # optiplex-fw rdr's that from wg0 to this host's wg-nas address 10.10.0.11, the same path as
   # The Batman's 7845 (docs/networking.md "R62D (port 6262)"). VPN only: closed on the LAN.
   networking.firewall.interfaces."wg-nas".allowedTCPPorts = [ 6262 ];
+  # Principia RPG's dev server (lando's checkout, `make dev-server` in ~/gamedev/prin-rpg): Blaney joins it at
+  # 192.168.1.76:24566, which optiplex-fw rdr's from his two VPN peers to this host's wg-nas address 10.10.0.11
+  # (docs/networking.md "Principia RPG dev server (port 24566)"). VPN only: lando plays it at 127.0.0.1.
+  networking.firewall.interfaces."wg-nas".allowedUDPPorts = [ 24566 ];
   # .lan names come from customConfig.networking.lanHosts (modules/nixos/common/lan-hosts.nix),
   # which generates networking.extraHosts from the same record map Unbound is built from.
 

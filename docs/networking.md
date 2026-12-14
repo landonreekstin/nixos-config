@@ -393,6 +393,24 @@ pass in quick on re0 proto tcp to $nas_legacy_ip port 8787 rdr-to 192.168.100.10
 Unlike The Batman, no tunnel trick is needed: mini-server already routes replies to
 `10.10.0.0/24` and `192.168.1.0/24` through optiplex-fw, as it does for game-control.
 
+### Principia RPG dev server (port 24566)
+
+lando's and Blaney's own builds of the game, online together from their checkouts (the game's `docs/online.md` →
+The dev server). It runs on **gaming-pc** from lando's checkout (`make dev-server`, UDP 24566), only while he starts it.
+Blaney joins at **`192.168.1.76:24566`**; optiplex-fw sends it on to gaming-pc's `wg-nas` address, the R62D way, and
+only from Blaney's two peers. In `/etc/pf.conf` (openbsd-dotfiles `588f3bb`), beside the 24565 rule, before the
+`<restricted_peers>` block:
+
+```
+prin_dev_port = "24566"
+pass in quick on wg0 proto udp from { 10.10.0.5, 10.10.0.17 } to $nas_legacy_ip port $prin_dev_port rdr-to 10.10.0.11 keep state
+```
+
+No pass-out rule: the replies leave under the state the rdr made coming in (as for The Batman and R62D).
+
+gaming-pc opens UDP 24566 on `wg-nas` only (`hosts/gaming-pc/networking.nix`). No NAT: the server sees Blaney's own
+10.10.0.5, which his dev account is tied to. lando plays at 127.0.0.1:24566.
+
 ### R62D (port 6262)
 
 insideabush's 5v5 browser game. **VPN games are hosted on gaming-pc.** Start one there with
