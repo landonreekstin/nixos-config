@@ -97,10 +97,13 @@ cope with spilling much better than dense ones.
 | coding alternative | `devstral-small-2` | 15 GB | Agentic-coding model, 24B dense, right at the VRAM edge |
 | general chat | `gemma4:26b` | 16–19 GB | MoE, 3.8B active, reads images. **Installed.** `gemma4:12b` (8 GB) fits fully |
 | chat alternative | `qwen3.8:27b` | 18 GB | dense, so spilling costs more |
-| strongest overall | `qwen4:35b-a3b` | 37 GB | MoE, 3B active, runs mostly from RAM. Needs Ollama 0.40.21+ (nixpkgs has 0.40.3) |
+| strongest overall | `qwen4:35b-a3b` | 36 GB | MoE, 3B active, about half runs from RAM (~55 tok/s measured). The most capable. **Installed.** Needs Ollama 0.40.21+ |
 
-- A model newer than the packaged Ollama fails to load with an "unknown architecture"
-  error. That means waiting for nixpkgs, or overriding the ollama package's version.
+- **Ollama version.** A model newer than the packaged Ollama fails to load with an "unknown
+  architecture" error. Ollama comes from whichever is newer: `nixpkgs-unstable`, or the
+  `nixpkgs-ollama` flake input (a pinned nixpkgs rev used only for this). If a new model
+  needs a newer Ollama than both, bump that rev to a newer `nixos-unstable` commit and run
+  `nix flake lock`.
 - Close games and ComfyUI first. Whatever they hold in VRAM pushes models into RAM.
 - Agents need a big context window. Ollama is set to 32k tokens for every model
   (`contextLength`, with flash attention and a q8 KV cache), which costs about 1–2 GB of
@@ -116,7 +119,7 @@ List the models opencode should offer in `hosts/gaming-pc/apps.nix` (tags only, 
 first one is the default), then rebuild:
 
 ```nix
-localLlm.opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
+localLlm.opencode.models = [ "gpt-oss:20b" "qwen4:35b-a3b" "gemma4:26b" ];
 ```
 
 Sessions are stored in `~/.local/share/opencode`, a symlink into the encrypted partition (see
@@ -175,5 +178,5 @@ unencrypted disk.
 ## Building it
 
 `ollama-cuda` isn't in the binary cache. The first rebuild compiles it, built only for
-`cudaArches` (`sm_89`, the RTX 4070 Ti SUPER) to keep that short. Every nixpkgs bump that
+`cudaArches` (`sm_89`, the RTX 4070 Ti SUPER) to keep that short. Every nixpkgs-unstable bump that
 changes ollama rebuilds it.
