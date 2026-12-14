@@ -20,6 +20,9 @@
     bluetooth = {
       waybar.enable = true;
     };
+    # LUKS partition nvme0n1p5 (see storage.nix), unlocked only by `private-local`.
+    # Holds the local LLM's chats (apps.nix localLlm.private.dir).
+    privateLocal.enable = true;
     monitors = [
       { name = "DP-1";     rotation = "Normal";    scale = 1.15; } # Main: LG 2560x1440 @ 180Hz
       { name = "HDMI-A-1"; rotation = "Rotated90"; }               # Left: Dell 1080p portrait

@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/programs/local-llm.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, utils, ... }:
 
 # A local LLM stack that never talks to the internet: Ollama (CUDA) serves the models,
 # Open WebUI is the chat UI, and opencode is a terminal coding agent pointed at Ollama.
@@ -14,7 +14,12 @@
 # through it.
 #
 # Models are never declared in Nix: pull them with `llm-pull <tag>`. They live in
-# `modelsDir`. Chat history lives in /var/lib/open-webui (local disk). See docs/local-llm.md.
+# `modelsDir`. Chats are kept in `private.dir` when that is set: an encrypted partition that
+# is only unlocked by hand (gaming-pc: `private-local`). Then Open WebUI is not started at
+# boot, runs only while it is unlocked and is stopped on lock (BindsTo its mount unit), and
+# opencode refuses to start while it is locked, so no prompt or reply is ever written to an
+# unencrypted disk. Without `private.dir` they live in /var/lib/open-webui and
+# ~/.local/share/opencode. See docs/local-llm.md.
 #
 # Access: Open WebUI listens on every address, but its port is NOT opened generally. Like
 # ComfyUI it is accepted only on `interfaces` and only from `allowedSources`. Ollama's own
@@ -22,6 +27,25 @@
 let
   cfg = config.customConfig.programs.localLlm;
   userName = config.customConfig.user.name;
+  userHome = config.customConfig.user.home;
+
+  priv = cfg.private;
+  usePrivate = priv.dir != null;
+  privMountUnit = "${utils.escapeSystemdPath priv.mountPoint}.mount";
+  webuiStateDir = "${priv.dir}/open-webui";
+  # opencode's sessions/logs (~/.local/share/opencode) and prompt state (~/.local/state/
+  # opencode) are symlinked here by home-manager when `private.dir` is set.
+  opencodePrivDirs = { share = "${priv.dir}/opencode/share"; state = "${priv.dir}/opencode/state"; };
+
+  # Run first by both opencode wrappers: no unlocked partition, no opencode.
+  requirePrivate = lib.optionalString usePrivate ''
+    if ! ${pkgs.util-linux}/bin/mountpoint -q ${lib.escapeShellArg priv.mountPoint}; then
+      echo "opencode: ${priv.mountPoint} is locked, and opencode keeps its chats there." >&2
+      echo "          Unlock it first: ${priv.unlockCommand}" >&2
+      exit 1
+    fi
+    ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg opencodePrivDirs.share} ${lib.escapeShellArg opencodePrivDirs.state}
+  '';
   webuiPort = toString cfg.webuiPort;
   ollamaPort = toString cfg.ollamaPort;
 
@@ -55,6 +79,7 @@ let
   # Ollama is reached through a unix-socket bridge (socat) into the sandbox's own loopback.
   # It guards against mistakes, not a hostile agent: the nix daemon can still fetch things.
   opencodeUnsafe = pkgs.writeShellScriptBin "opencode-unsafe" ''
+    ${requirePrivate}
     exec ${opencodePkg}/bin/opencode "$@"
   '';
 
@@ -77,6 +102,8 @@ let
         echo "opencode: run it as your own user, not root (or use opencode-unsafe)." >&2
         exit 1
       fi
+
+      ${requirePrivate}
 
       proj=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
       home=$(realpath "$HOME")
@@ -196,14 +223,23 @@ let
     '';
   };
 
+  privateStatus = lib.optionalString usePrivate ''
+    if mountpoint -q ${lib.escapeShellArg priv.mountPoint}; then
+      printf '%-20s %s\n' "chats (encrypted)" "unlocked: ${priv.mountPoint}"
+    else
+      printf '%-20s %s\n' "chats (encrypted)" "LOCKED: Open WebUI and opencode are off until ${priv.unlockCommand}"
+    fi
+  '';
+
   llmStatus = pkgs.writeShellApplication {
     name = "llm-status";
-    runtimeInputs = [ ollamaPkg pkgs.iproute2 pkgs.gawk ];
+    runtimeInputs = [ ollamaPkg pkgs.iproute2 pkgs.gawk pkgs.util-linux ];
     text = ''
       export OLLAMA_HOST=127.0.0.1:${ollamaPort}
       for u in ollama ollama-maintenance open-webui; do
         printf '%-20s %s\n' "$u" "$(systemctl is-active "$u" || true)"
       done
+      ${privateStatus}
       echo
       echo "Installed models:"; ollama list || true
       echo
@@ -288,6 +324,32 @@ in
       description = "This host's addresses that VPN clients open Open WebUI on (for CORS).";
     };
 
+    private = {
+      dir = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/mnt/private-local/llm";
+        description = ''
+          Where the chats live: Open WebUI's whole state (accounts, chats, uploads, document
+          embeddings) and opencode's sessions and prompt history. Must be under
+          `private.mountPoint`. When set, Open WebUI is not started at boot, runs only while
+          that is mounted (it is started by `private-local.target` and stopped on unmount),
+          and opencode refuses to start without it. Ollama is unaffected: it stores no prompts.
+        '';
+      };
+      mountPoint = mkOption {
+        type = types.str;
+        default = config.customConfig.hardware.privateLocal.mountPoint;
+        defaultText = literalExpression "config.customConfig.hardware.privateLocal.mountPoint";
+        description = "The (manually unlocked) filesystem `private.dir` lives on.";
+      };
+      unlockCommand = mkOption {
+        type = types.str;
+        default = "private-local";
+        description = "What to tell the user to run when it is locked.";
+      };
+    };
+
     opencode = {
       enable = mkOption {
         type = types.bool;
@@ -336,6 +398,11 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [{
+      assertion = !usePrivate || lib.hasPrefix "${priv.mountPoint}/" priv.dir;
+      message = "customConfig.programs.localLlm.private.dir must be under private.mountPoint.";
+    }];
+
     services.ollama = {
       enable = true;
       package = ollamaPkg;
@@ -395,6 +462,7 @@ in
 
     services.open-webui = {
       enable = true;
+      stateDir = lib.mkIf usePrivate webuiStateDir;
       host = "0.0.0.0";
       port = cfg.webuiPort;
       # Replaces the module's default attrset, so its three telemetry switches are repeated.
@@ -427,13 +495,44 @@ in
       };
     };
 
-    systemd.services.open-webui = {
-      after = [ "ollama.service" ];
-      serviceConfig = {
-        IPAddressDeny = "any";
-        IPAddressAllow = [ "localhost" ] ++ cfg.allowedSources;
-      };
-    };
+    systemd.services.open-webui = lib.mkMerge [
+      {
+        after = [ "ollama.service" ];
+        serviceConfig = {
+          IPAddressDeny = "any";
+          IPAddressAllow = [ "localhost" ] ++ cfg.allowedSources;
+        };
+      }
+
+      # Chats on the encrypted partition: start on unlock, never at boot, stop on lock.
+      (lib.mkIf usePrivate {
+        wantedBy = lib.mkForce [ "private-local.target" ];
+        bindsTo = [ privMountUnit ];
+        after = [ privMountUnit "open-webui-state-dir.service" ];
+        requires = [ "open-webui-state-dir.service" ];
+        # Checked before anything is written, so a missing mount can never put a chat on /.
+        preStart = lib.mkBefore ''
+          if ! ${pkgs.util-linux}/bin/mountpoint -q ${lib.escapeShellArg priv.mountPoint}; then
+            echo "open-webui: ${priv.mountPoint} is not mounted; run ${priv.unlockCommand} first" >&2
+            exit 1
+          fi
+        '';
+        serviceConfig = {
+          # A DynamicUser can only own files inside its StateDirectory, and this state is
+          # elsewhere. No StateDirectory either, so nothing (and no old copy) sits in /var/lib.
+          DynamicUser = lib.mkForce false;
+          User = "open-webui";
+          Group = "open-webui";
+          StateDirectory = lib.mkForce [ ];
+          # DynamicUser implied these; keep them with a static user.
+          ProtectSystem = "strict";
+          RemoveIPC = true;
+          NoNewPrivileges = true;
+          RestrictSUIDSGID = true;
+          ReadWritePaths = [ webuiStateDir ];
+        };
+      })
+    ];
 
     # Open WebUI's port only on `interfaces`, only from `allowedSources` (as for ComfyUI).
     networking.firewall.extraCommands = lib.concatMapStrings (iface:
@@ -444,8 +543,48 @@ in
 
     environment.systemPackages = [ ollamaPkg llmPull llmStatus ];
 
+    # `ollama run` would otherwise keep every typed prompt in ~/.ollama/history.
+    environment.sessionVariables.OLLAMA_NOHISTORY = "1";
+
+    users.users.open-webui = lib.mkIf usePrivate {
+      isSystemUser = true;
+      group = "open-webui";
+      description = "Open WebUI";
+    };
+    users.groups.open-webui = lib.mkIf usePrivate { };
+
+    # Open WebUI's state dir on the partition, created only once it is mounted (the same
+    # pattern as ollama-models-dir: tmpfiles would race the mount). The parent `private.dir`
+    # is lando's, so opencode can make its own dirs there.
+    systemd.services.open-webui-state-dir = lib.mkIf usePrivate {
+      description = "Create Open WebUI's state directory on the private partition";
+      bindsTo = [ privMountUnit ];
+      after = [ privMountUnit ];
+      unitConfig.ConditionPathIsMountPoint = priv.mountPoint;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        # open-webui (its own user) must pass through the partition root and `private.dir`
+        # to reach its state: traverse-only (o+x) for others, never listable.
+        ExecStart = [
+          "${pkgs.coreutils}/bin/chmod o=x ${priv.mountPoint}"
+          "${pkgs.coreutils}/bin/install -d -m 0711 -o ${userName} -g users ${priv.dir}"
+          "${pkgs.coreutils}/bin/install -d -m 0700 -o open-webui -g open-webui ${webuiStateDir}"
+        ];
+      };
+    };
+
     home-manager.users.${userName} = lib.mkIf
-      (cfg.opencode.enable && config.customConfig.homeManager.enable) {
+      (cfg.opencode.enable && config.customConfig.homeManager.enable) ({ config, ... }: {
+        # Sessions, logs and prompt history on the encrypted partition. The wrappers refuse
+        # to start while it is locked, so these links are never written through dangling.
+        xdg.dataFile.opencode = lib.mkIf usePrivate {
+          source = config.lib.file.mkOutOfStoreSymlink opencodePrivDirs.share;
+        };
+        xdg.stateFile.opencode = lib.mkIf usePrivate {
+          source = config.lib.file.mkOutOfStoreSymlink opencodePrivDirs.state;
+        };
+
         programs.opencode = {
           enable = true;
           package = opencodeHmPkg;
@@ -477,6 +616,6 @@ in
             small_model = "ollama/${builtins.head cfg.opencode.models}";
           };
         };
-      };
+      });
   };
 }
