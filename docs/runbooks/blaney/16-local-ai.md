@@ -16,10 +16,10 @@ on with blaney-pc's hardware values.
 - `modules/nixos/hardware/private-local.nix` (`customConfig.hardware.privateLocal`)
 - the gaming-pc settings to copy: `hosts/gaming-pc/apps.nix` (`localLlm = { … }`) and `hosts/gaming-pc/hardware.nix` (`privateLocal.enable`)
 
-**Before anything else, check this is ready:** `git show origin/main:modules/nixos/hardware/private-local.nix`.
-If that file isn't on `main` yet, lando's update carrying it (the 2026-W51 weekly update) hasn't
-merged. Stop. Tell Blaney "this one isn't ready yet, try again after the next update", and don't
-open a PR.
+Everything this needs is already on `main`:
+- `private-local`
+- `localLlm.private.*`
+- the `nixpkgs-ollama` input, which supplies the newer Ollama that `qwen4` needs
 
 ## Part 1: config, models, checks (Claude, can run unattended)
 
@@ -42,16 +42,23 @@ open a PR.
      - `opencode.models`: same as gaming-pc, minus anything you skip in the model step.
    - `hosts/blaney-pc/hardware.nix`: `privateLocal.enable = true;` (the default device
      `/dev/disk/by-partlabel/private-local` is what Part 2 creates).
-4. **A way for him to open it** (he doesn't use commands, see `docs/hosts/blaney-pc.md`):
-   - Add an app-menu entry, blaney-pc only (`hosts/blaney-pc/home.nix` or `blaney-commands.nix`, never a
-     shared module). It opens a terminal running `private-local`, then, once unlocked, opens
-     http://localhost:8080 in his browser.
-   - Add a matching "lock it" entry (`private-local -u`).
-   - Look and naming of the entries are **Blaney's call**: ask him. Unattended: pick something plain like
-     "Private AI" / "Lock private AI" and list it under "Decisions I made for Blaney".
-   - Add `private-local`, `llm-status` and `opencode` to `blaney-help`.
-5. **Release note:** one file in `hosts/blaney-pc/release-notes/` (see its README), for example
-   "You have your own private AI now. Plug in your USB stick and click Private AI in your app menu."
+4. **Ask Blaney: app-menu entries, or just the terminal commands?** Lando wants this to be his
+   choice. Put it to him plainly, along these lines: "Do you want buttons in your app menu to unlock
+   and lock your private AI, or are you happy typing `private-local` in a terminal?"
+   - **Menu entries:** add them blaney-pc only (`hosts/blaney-pc/home.nix` or `blaney-commands.nix`,
+     never a shared module).
+     - An "unlock" entry opens a terminal running `private-local`, then, once unlocked, opens
+       http://localhost:8080 in his browser.
+     - A matching "lock" entry runs `private-local -u`.
+     - He picks their names and icons.
+   - **Just commands:** add no entries.
+   - Either way, add `private-local`, `private-local -u`, `llm-status` and `opencode` to
+     `blaney-help`.
+   - **Unattended, don't decide for him:** skip the entries, and put the question first in Part 3.
+     Adding them then is a small follow-up commit plus rebuild on the same branch.
+5. **Release note:** one file in `hosts/blaney-pc/release-notes/` (see its README), matching his
+   answer to step 4. For example: "You have your own private AI now. Plug in your USB stick and click
+   Private AI in your app menu.", or "…and type private-local in a terminal."
 6. **chown, `rebuild`.** `ollama-cuda` isn't in the binary cache. The first rebuild compiles it for
    `cudaArches`, which can take an hour or more. That's expected, not a hang.
 7. **Models** (`llm-pull`, see docs/local-llm.md). These don't need the USB stick:
@@ -84,13 +91,18 @@ waiting for Blaney. Wiping a drive and choosing a passphrase both need him there
    `sgdisk --zap-all /dev/sdX && sgdisk -n 1:0:0 -t 1:8309 -c 1:private-local /dev/sdX`
    (`nix shell nixpkgs#gptfdisk` if it's missing). Then check `ls -l /dev/disk/by-partlabel/private-local`.
 3. **The passphrase never goes through Claude.** He types it himself. This is the one place the
-   "never hand him a command" rule bends, because it's a secret. Tell him to type these into the Claude
-   chat exactly, with the leading `!`:
+   "never hand him a command" rule bends, because it's a secret. Have him open a **separate terminal**
+   (not the Claude chat) and run these two commands there, one at a time:
    ```
-   ! sudo cryptsetup luksFormat --type luks2 --label private-local /dev/disk/by-partlabel/private-local
-   ! sudo cryptsetup open /dev/disk/by-partlabel/private-local private-local
+   sudo cryptsetup luksFormat --type luks2 --label private-local /dev/disk/by-partlabel/private-local
+   sudo cryptsetup open /dev/disk/by-partlabel/private-local private-local
    ```
-   - Walk him through it: type `YES` in capitals, then his new passphrase twice, then once more.
+   - Walk him through it:
+     - first his sudo password
+     - then `YES` in capitals
+     - then his new passphrase twice
+     - then the passphrase once more for the second command
+   - He tells you when both are done. Check with `ls /dev/mapper/private-local` before going on.
    - It should **not** be his sudo password, and he must remember it. **If he forgets it, everything on
      the stick is gone for good.** Say that plainly.
    - If `cryptsetup` isn't on PATH yet, the rebuild in Part 1 didn't land. Use the full store path from
@@ -99,12 +111,15 @@ waiting for Blaney. Wiping a drive and choosing a passphrase both need him there
    - `mkfs.ext4 -L private-local-fs /dev/mapper/private-local`
    - mount it on `/mnt/private-local`, then `chown insideabush:users` it and `chmod 0750` it
    - unmount, then `cryptsetup close private-local`
-5. **Tell him the one rule for a USB stick:** lock it ("Lock private AI", or `private-local -u`) **before
+5. **Tell him the one rule for a USB stick:** lock it (his lock menu entry if he chose one, or `private-local -u`) **before
    pulling it out**. Pulling it while unlocked can corrupt his chats.
 
 ## Part 3: first use (Blaney in person, Claude checks)
 
-1. He clicks the new menu entry (or Claude has him type `! private-local`) and enters his passphrase.
+0. If step 4's question is still open (unattended run), ask him now. If he wants the menu entries,
+   add them, rebuild, and update the release note before going on.
+1. He unlocks it, using his menu entry or by running `private-local` in a separate terminal, and
+   enters his passphrase.
    - Check: `private-local -s` says unlocked.
    - Check: `systemctl is-active open-webui` is active. It needs about a minute to start listening, so
      poll `curl -s localhost:8080/health`.

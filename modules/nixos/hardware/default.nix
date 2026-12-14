@@ -6,5 +6,6 @@
     ./options.nix
     ./nvidia.nix
     ./peripherals.nix
+    ./private-local.nix
   ];
 }
