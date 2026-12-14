@@ -24,7 +24,7 @@ stdenvNoCC.mkDerivation {
   inherit (release) version;
 
   src = fetchurl {
-    url = "http://192.168.1.76/public/prin-rpg/prin-rpg-${release.version}.pck";
+    urls = release.pckUrls;
     hash = release.pck;
   };
   dontUnpack = true;
