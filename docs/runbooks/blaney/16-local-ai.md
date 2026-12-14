@@ -91,13 +91,18 @@ waiting for Blaney. Wiping a drive and choosing a passphrase both need him there
    `sgdisk --zap-all /dev/sdX && sgdisk -n 1:0:0 -t 1:8309 -c 1:private-local /dev/sdX`
    (`nix shell nixpkgs#gptfdisk` if it's missing). Then check `ls -l /dev/disk/by-partlabel/private-local`.
 3. **The passphrase never goes through Claude.** He types it himself. This is the one place the
-   "never hand him a command" rule bends, because it's a secret. Tell him to type these into the Claude
-   chat exactly, with the leading `!`:
+   "never hand him a command" rule bends, because it's a secret. Have him open a **separate terminal**
+   (not the Claude chat) and run these two commands there, one at a time:
    ```
-   ! sudo cryptsetup luksFormat --type luks2 --label private-local /dev/disk/by-partlabel/private-local
-   ! sudo cryptsetup open /dev/disk/by-partlabel/private-local private-local
+   sudo cryptsetup luksFormat --type luks2 --label private-local /dev/disk/by-partlabel/private-local
+   sudo cryptsetup open /dev/disk/by-partlabel/private-local private-local
    ```
-   - Walk him through it: type `YES` in capitals, then his new passphrase twice, then once more.
+   - Walk him through it:
+     - first his sudo password
+     - then `YES` in capitals
+     - then his new passphrase twice
+     - then the passphrase once more for the second command
+   - He tells you when both are done. Check with `ls /dev/mapper/private-local` before going on.
    - It should **not** be his sudo password, and he must remember it. **If he forgets it, everything on
      the stick is gone for good.** Say that plainly.
    - If `cryptsetup` isn't on PATH yet, the rebuild in Part 1 didn't land. Use the full store path from
@@ -106,15 +111,15 @@ waiting for Blaney. Wiping a drive and choosing a passphrase both need him there
    - `mkfs.ext4 -L private-local-fs /dev/mapper/private-local`
    - mount it on `/mnt/private-local`, then `chown insideabush:users` it and `chmod 0750` it
    - unmount, then `cryptsetup close private-local`
-5. **Tell him the one rule for a USB stick:** lock it ("Lock private AI", or `private-local -u`) **before
+5. **Tell him the one rule for a USB stick:** lock it (his lock menu entry if he chose one, or `private-local -u`) **before
    pulling it out**. Pulling it while unlocked can corrupt his chats.
 
 ## Part 3: first use (Blaney in person, Claude checks)
 
 0. If step 4's question is still open (unattended run), ask him now. If he wants the menu entries,
    add them, rebuild, and update the release note before going on.
-1. He unlocks it (his menu entry, or `private-local` in a terminal: from the Claude chat that's
-   `! private-local`) and enters his passphrase.
+1. He unlocks it, using his menu entry or by running `private-local` in a separate terminal, and
+   enters his passphrase.
    - Check: `private-local -s` says unlocked.
    - Check: `systemctl is-active open-webui` is active. It needs about a minute to start listening, so
      poll `curl -s localhost:8080/health`.
