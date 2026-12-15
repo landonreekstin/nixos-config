@@ -124,6 +124,11 @@
         opencode.models = [ "gpt-oss:20b" "qwen4:35b-a3b" "gemma4:26b" ];
       };
 
+      # SimpleX Chat, with everything (database, files, settings) on the private-local
+      # partition: it refuses to open while that is locked, and from the app menu offers
+      # to unlock it. modules/nixos/programs/simplex.nix, docs/simplex.md.
+      simplex = { enable = true; private.dir = "/mnt/private-local/simplex"; };
+
       # PC ports and recomps from the Quiver catalog (modules/nixos/programs/quiver.nix).
       quiver.enable = true;
 
