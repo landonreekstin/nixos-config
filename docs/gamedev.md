@@ -7,6 +7,8 @@ catalog for Claude Code: a `router` skill that fingerprints the project (`projec
 `main.lua`, `package.json` …) and loads only the few skills that apply, plus 77 engine,
 discipline (game feel, cameras, AI, saving, UI, shaders, art direction), genre and
 shipping skills. It is built the same way as [reverse-engineering.md](reverse-engineering.md).
+It also brings [Blender](#blender) for 3D models, with Blender Lab's MCP server and a
+`blender-modeling` skill of our own.
 
 - NixOS side: `modules/nixos/development/gamedev.nix`
 - Workspace (`.envrc`, parent `CLAUDE.md`): `modules/home-manager/development/gamedev.nix`
@@ -86,6 +88,77 @@ build reaches players by bumping the pin (docs/companion-repos.md) and rebuildin
 players must be on the same pin. Its online port is 7845, so it rides the existing Batman
 forward from optiplex-fw to gaming-pc over the VPN.
 
+## Blender
+
+Sessions build 3D models on their own: a bpy script per model is the source, it exports
+a `.glb`, and the session checks it (`blender-check`), looks at renders of it
+(`blender-preview`) and sees it in the game before calling it done. The how-to is the
+`gamedev:blender-modeling` skill. The rules file points sessions at it, because the
+upstream router doesn't know it exists.
+
+| Piece | Where |
+|---|---|
+| Blender 5.1 (`pkgs.blender`, cached) | `blender`, `blenderEnv` in `modules/nixos/development/gamedev.nix` |
+| [Blender Lab MCP](https://projects.blender.org/lab/blender_mcp): server (stdio, Python) and add-on (TCP `localhost:9876`) | `blenderMcpSrc`, `blenderMcpServer`, `blenderMcpAddon` in the same file |
+| The MCP server's registration | `.mcp.json` inside the gamedev plugin, so only gamedev sessions start it |
+| Skill | `modules/nixos/development/gamedev-files/blender-modeling/`, copied into the plugin as `skills/local/` |
+| `blender-check`, `blender-preview` scripts | `modules/nixos/development/gamedev-files/blender/` |
+
+How the add-on gets into Blender without anyone installing it: `blenderEnv` sets
+`BLENDER_SYSTEM_EXTENSIONS` to a store directory holding it as `system/mcp`. Blender then
+lists it under the read-only "System" repository as `bl_ext.system.mcp`. It is enabled
+only per run, so plain `blender` and nobody's preferences change. `blender-bridge` uses
+`--addons bl_ext.system.mcp`. `blender-live` can't, because in a window the add-on's
+`register()` reads a preferences entry that `--addons` hasn't created yet. Its
+`gamedev-files/blender/live.py` enables the add-on with `default_set=True` and marks the
+preferences clean, so they aren't auto-saved. The add-on refuses to open its socket without
+online access, hence `--online-mode`.
+
+Commands (in the dev shell and in sessions; `blender` and `blender-live` system-wide too):
+- `blender-live [file.blend]`: a Blender window with the MCP bridge running. Use it to
+  watch a session work, or to hand it your scene. Inside a session, `/mcp` should then
+  show `blender` connected, and its screenshot tools see your window.
+- `blender-bridge [file.blend]`: the same bridge headless, which a session starts for
+  itself.
+- `blender-check <model>`: a JSON report, with exit 1 when it found problems.
+- `blender-preview <model> <out.png>`: a contact sheet of fixed views. It renders
+  EEVEE through EGL in background mode, so it needs no display and no xvfb.
+
+A Blender *window* can't be tested under `xvfb-run`. Blender 5 needs OpenGL 4.3, which
+Mesa's softpipe lacks, and llvmpipe crashes because its LLVM 21 collides with Blender's
+LLVM 19. Check `blender-live` on a real desktop.
+
+Only one bridge can hold port 9876. Two sessions that both want a bridge have to take
+turns, or set `BLENDER_MCP_PORT` for one of them.
+
+### Bumping the Blender MCP
+
+1. Pick a commit from https://projects.blender.org/lab/blender_mcp and set `rev` in
+   `blenderMcpSrc`, with `hash = lib.fakeHash;`.
+2. Build the dev shell (`nix build .#devShells.x86_64-linux.gamedev`), then copy the
+   `got:` hash.
+3. If `blender_version_min` in `addon/blender_mcp_addon/blender_manifest.toml` went past
+   our Blender, the add-on won't load. Wait for nixpkgs, or take Blender from `unstable`.
+4. Check it: in the dev shell, run `blender-bridge &`, then call `execute_blender_code`
+   through `blender-mcp`. `/mcp` in a gamedev session should list about 26 tools.
+
+### CUDA (GPU Cycles)
+
+The cached Blender has no CUDA. EEVEE and Workbench still use the GPU, and they are all
+the skill's previews need. For GPU Cycles (renders, baking), set
+`profiles.development.gamedev.blender.cudaArch` on a host (e.g. `"sm_89"`, the RTX 4070
+Ti SUPER on gaming-pc). This builds Blender with CUDA and OptiX for that one card, and
+leaves every other dependency as the cached build.
+
+No public cache has that build. The NAS's weekly flake-updater compiles it as part of
+the host and serves it from its cache (port 5000), so the PCs download it. Before turning
+it on:
+1. Seed the NAS so the first update doesn't start from nothing. Build it on the host,
+   then `nix copy --to ssh://optiplex-nas <blender store path>`.
+2. Expect it to rebuild whenever Blender or its dependencies change. Watch the
+   updater's 180-minute per-host limit (`buildTimeoutMinutes`). A TIMEOUT blocks that
+   week's PR ([flake-updates.md](flake-updates.md)).
+
 ## Known gaps
 
 - **Unity, Unreal, Roblox**: no Linux/Nix path. The rules tell sessions to say so rather
@@ -94,6 +167,9 @@ forward from optiplex-fw to gaming-pc over the VPN.
   Rust + udev/alsa/vulkan, Go + X11/GL, `bob.jar` + JDK). Add to `gameTools` when wanted.
 - **Godot export templates** (`godot_4-export-templates-bin`, ~1 GB) are not installed,
   so `godot --export-*` fails. Running and headless testing do not need them.
+- **Blender asset sources** (Poly Haven, Sketchfab, AI mesh generators): the official
+  MCP has none. The community "MCP for Blender" does, but it isn't pinned or packaged
+  here. Models are built from scratch.
 
 ## Bumping the skills
 
