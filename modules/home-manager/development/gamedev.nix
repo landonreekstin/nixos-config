@@ -59,6 +59,9 @@ let
     missingToolRule = ''
       Missing a tool? It belongs in
       `~/nixos-config/modules/nixos/development/gamedev.nix`.'';
+    liveBlenderRule = ''
+      To let the user watch or help in a Blender window, tell them to run
+      `blender-live <file.blend>`; don't open one on their desktop yourself.'';
   };
 
   # Real files, not home.file symlinks into the store: direnv needs to update the

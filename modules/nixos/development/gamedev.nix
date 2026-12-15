@@ -3,8 +3,9 @@
 
 # Game development with Claude Code: the awesome-gamedev-agent-skills catalog (a router
 # skill + 77 engine/discipline/genre/workflow skills) loaded as a per-session plugin, plus
-# engine toolchains, behind a `gd` launcher and a ~/gamedev workspace. The counterpart of
-# ./reverse-engineering.nix and built the same way. See docs/gamedev.md.
+# engine toolchains and Blender (with its MCP server), behind a `gd` launcher and a
+# ~/gamedev workspace. The counterpart of ./reverse-engineering.nix and built the same
+# way. See docs/gamedev.md.
 
 let
   cfg = config.customConfig.profiles.development.gamedev;
@@ -35,7 +36,155 @@ let
       ${skillsSrc}/.claude-plugin/marketplace.json > $out/.claude-plugin/plugin.json
     # Fail the build rather than ship a plugin with no skills if upstream renames the entry.
     [ "$(jq '.skills | length' $out/.claude-plugin/plugin.json)" -gt 0 ]
+
+    # Our own additions, in the same plugin so they read as `gamedev:<name>`: the
+    # blender-modeling skill (under skills/local/, a folder upstream doesn't use) and the
+    # Blender MCP server, as reaPlugin in ./reverse-engineering.nix ships REA's.
+    chmod u+w $out/skills   # cp -r kept the store's read-only mode
+    mkdir -p $out/skills/local
+    cp -r ${./gamedev-files/blender-modeling} $out/skills/local/blender-modeling
+    jq '.skills += ["./skills/local/blender-modeling"]' $out/.claude-plugin/plugin.json > plugin.json
+    mv plugin.json $out/.claude-plugin/plugin.json
+    cat > $out/.mcp.json <<'EOF'
+    ${builtins.toJSON {
+      mcpServers.blender.command = lib.getExe blenderMcpServer;
+    }}
+    EOF
   '';
+
+  # --- Blender ------------------------------------------------------------------------
+  # Blender for 3D models, the official Blender Lab MCP server so a session can drive it,
+  # and the `blender-modeling` skill (gamedev-files/blender-modeling) that says how.
+  # See docs/gamedev.md#blender.
+
+  # Plain Blender is in the binary cache; a CUDA one is not (see the `blender.cudaArch`
+  # option). The override builds Cycles' kernels for that one card only, against that
+  # arch's CUDA set; every other dependency stays the cached build.
+  blender =
+    if cfg.blender.cudaArch == null then pkgs.blender
+    else pkgs.blender.override {
+      cudaSupport = true;
+      cudaPackages = pkgs.pkgsForCudaArch.${cfg.blender.cudaArch}.cudaPackages;
+    };
+
+  # Bump rev + hash together (docs/gamedev.md#blender). Both halves come from this one
+  # checkout, so the add-on and the server always speak the same protocol.
+  blenderMcpSrc = pkgs.fetchgit {
+    url = "https://projects.blender.org/lab/blender_mcp.git";
+    rev = "dbbf836ad4b1025f14a2b3b504c43903f39e0b04"; # 2026-09-29, server 1.0.2
+    hash = "sha256-7+v0AzVpDvDqddnDdCObQRirUpo6gF6aMiUFCsyrW3E=";
+  };
+
+  # The MCP server (stdio). Claude Code starts it from the plugin's .mcp.json. It relays
+  # to the add-on's TCP socket (localhost:9876) and runs `blender --background` itself
+  # for its *_for_cli tools, hence BLENDER_PATH.
+  blenderMcpServer = pkgs.python3Packages.buildPythonApplication {
+    pname = "blender-mcp";
+    version = "1.0.2-${builtins.substring 0 7 blenderMcpSrc.rev}";
+    src = "${blenderMcpSrc}/mcp";
+    pyproject = true;
+    build-system = [ pkgs.python3Packages.setuptools ];
+    dependencies = with pkgs.python3Packages; [ mcp docutils pyyaml ];
+    makeWrapperArgs = [ "--set" "BLENDER_PATH" "${blenderEnv}/bin/blender" ];
+    meta.mainProgram = "blender-mcp";
+  };
+
+  # The add-on as a read-only "system" extension repository, which is what
+  # BLENDER_SYSTEM_EXTENSIONS points at: <dir>/system/<id>/. Enabled per run with
+  # `--addons bl_ext.system.mcp`, so nothing is written to anyone's Blender config.
+  blenderMcpAddon = pkgs.runCommand "blender-mcp-addon" { } ''
+    mkdir -p $out/system
+    cp -r ${blenderMcpSrc}/addon/blender_mcp_addon $out/system/mcp
+  '';
+
+  blenderEnv = pkgs.symlinkJoin {
+    name = "blender-with-mcp-${blender.version}";
+    paths = [ blender ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      rm $out/bin/blender
+      makeWrapper ${blender}/bin/blender $out/bin/blender \
+        --set-default BLENDER_SYSTEM_EXTENSIONS ${blenderMcpAddon}
+    '';
+    inherit (blender) version meta;
+  };
+
+  # A Blender window with the MCP bridge running, for watching (or helping) a session
+  # work. --online-mode: the add-on refuses to open its socket without online access.
+  # The add-on is enabled by live.py, not --addons (why: see that file).
+  blenderLive = pkgs.writeShellApplication {
+    name = "blender-live";
+    runtimeInputs = [ blenderEnv ];
+    text = ''exec blender --online-mode "$@" --python ${./gamedev-files/blender/live.py}'';
+  };
+
+  # The same bridge with no window: a persistent scene a session can drive through the
+  # MCP's execute_blender_code. Optional .blend to open first. Ctrl+C / kill to stop.
+  blenderBridge = pkgs.writeShellApplication {
+    name = "blender-bridge";
+    runtimeInputs = [ blenderEnv ];
+    text = ''
+      if [ "$#" -gt 1 ]; then echo "usage: blender-bridge [file.blend]" >&2; exit 2; fi
+      exec blender -b "$@" --online-mode --addons bl_ext.system.mcp --command blender_mcp
+    '';
+  };
+
+  # Report on a model: triangles, size, origin, transforms, mesh and material problems.
+  # Exit 0 clean, 1 problems found, 2 usage or Blender error.
+  blenderCheck = pkgs.writeShellApplication {
+    name = "blender-check";
+    runtimeInputs = [ blenderEnv pkgs.gnused pkgs.gnugrep ];
+    text = ''
+      if [ "$#" -ne 1 ]; then echo "usage: blender-check <model.glb|.gltf|.blend|.obj|.fbx>" >&2; exit 2; fi
+      [ -f "$1" ] || { echo "blender-check: no such file: $1" >&2; exit 2; }
+      rc=0
+      out=$(blender -b --factory-startup --python ${./gamedev-files/blender/check.py} -- "$1" 2>&1) || rc=$?
+      if ! grep -q '^BLENDER_CHECK_JSON ' <<<"$out"; then printf '%s\n' "$out" >&2; exit 2; fi
+      sed -n '/^BLENDER_CHECK_JSON /,/^}/p' <<<"$out" | sed '1s/^BLENDER_CHECK_JSON //'
+      exit "$rc"
+    '';
+  };
+
+  # Render a model from fixed angles into one labelled contact sheet, to look at with Read.
+  blenderPreview = pkgs.writeShellApplication {
+    name = "blender-preview";
+    runtimeInputs = [ blenderEnv pkgs.imagemagick pkgs.coreutils ];
+    text = ''
+      usage() {
+        echo "usage: blender-preview <model.glb|.blend|...> <out.png> [--views front,right,top,iso] [--size 384] [--engine eevee|workbench|cycles]" >&2
+        echo "views: front back left right top iso iso_back (front looks from -Y, the model's front)" >&2
+        exit 2
+      }
+      [ "$#" -ge 2 ] || usage
+      in="$1" out="$2"; shift 2
+      views=front,right,top,iso size=384 engine=eevee
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --views) views="$2"; shift 2 ;;
+          --size) size="$2"; shift 2 ;;
+          --engine) engine="$2"; shift 2 ;;
+          *) usage ;;
+        esac
+      done
+      [ -f "$in" ] || { echo "blender-preview: no such file: $in" >&2; exit 2; }
+      tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+      if ! blender -b --factory-startup --python ${./gamedev-files/blender/preview.py} \
+          -- "$in" "$tmp" "$views" "$size" "$engine" >"$tmp/log" 2>&1; then
+        cat "$tmp/log" >&2; exit 1
+      fi
+      files=(); IFS=, read -ra vs <<<"$views"
+      for v in "''${vs[@]}"; do
+        [ -f "$tmp/$v.png" ] || { cat "$tmp/log" >&2; exit 1; }
+        files+=("$tmp/$v.png")
+      done
+      mkdir -p "$(dirname "$out")"
+      magick montage "''${files[@]}" -tile "''${#files[@]}x1" -geometry +2+2 \
+        -background '#222' -fill '#ddd' -pointsize 14 -set label '%t' "$out"
+      echo "$out"
+    '';
+  };
+
+  blenderTools = [ blenderEnv blenderLive blenderBridge blenderCheck blenderPreview ];
 
   # Engines the router covers that also run here. Unity, Unreal and Roblox have no
   # NixOS path; Bevy, Ebitengine and Defold are left out until wanted (each needs its
@@ -81,7 +230,7 @@ let
     '';
   };
 
-  gameTools = with pkgs; [
+  gameTools = blenderTools ++ (with pkgs; [
     playOnDesktop
     unstable.godot_4 # 4.7.x, the skills' baseline; stable 26.05 ships 4.6
     love             # LÖVE 11.5
@@ -95,7 +244,7 @@ let
     xdotool          # send it key presses there
     gnumake
     git
-  ];
+  ]);
 
   # --- Shared projects -----------------------------------------------------------------
   # Games that more than one of us works on (prin-rpg, sub-of-seas), on GitHub or on our
@@ -162,6 +311,9 @@ let
     __pycache__/
     *.py[cod]
     .venv/
+    # Blender's backup and in-progress saves
+    *.blend1
+    *.blend@
     # Screenshots taken while testing
     screenshots/
     .direnv/
@@ -281,9 +433,23 @@ in
       type = types.bool;
       default = false;
       description = ''
-        Install game-engine toolchains (Godot, LÖVE, pygame-ce, Node) and the
-        awesome-gamedev-agent-skills catalog for Claude Code, the `gd` launcher that
+        Install game-engine toolchains (Godot, LÖVE, pygame-ce, Node), Blender with the
+        Blender Lab MCP server, and the awesome-gamedev-agent-skills catalog for Claude Code, the `gd` launcher that
         opens Claude with those skills, and the `gamedev` dev shell used by ~/gamedev.
+      '';
+    };
+
+    blender.cudaArch = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "sm_89";
+      description = ''
+        Build Blender with CUDA/OptiX (GPU Cycles) for this one CUDA architecture
+        (`pkgsForCudaArch` name: sm_89 is the RTX 4070 Ti SUPER). null: the cached
+        build, which still renders EEVEE and Workbench on the GPU. A CUDA Blender is not
+        in any public cache: the NAS's weekly flake-updater compiles it (watch its
+        180-minute per-host limit) and serves it, and the first one should be seeded by
+        hand. See docs/gamedev.md#blender.
       '';
     };
 
@@ -403,6 +569,8 @@ in
     environment.systemPackages = [
       pkgs.unstable.godot_4 # the editor, for opening a project by hand
       pkgs.libresprite
+      blenderEnv            # Blender, with the MCP add-on available (not enabled)
+      blenderLive           # Blender with the MCP bridge running, to watch a session
     ] ++ lib.optional cfg.workspace.enable gd
       ++ lib.optional (fjCfg.tokenFile != null) homelabCredential;
 
