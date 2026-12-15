@@ -212,29 +212,8 @@
         name = "Lock AI";
         comment = "Lock your private AI (do this before pulling the USB stick out)";
         exec = "kitty --title \"Lock AI\" ${pkgs.writeShellScript "lock-ai" ''
-          # the Survival Library reads from the stick, so close it first or the stick stays busy
-          ${pkgs.procps}/bin/pkill -x kiwix-serve || true
-          # SimpleX keeps its chats on the stick too (docs/simplex.md), and private-local -u
-          # refuses while it is open. Quit it the polite way (it saves on the way out): only
-          # his processes that are actually holding the stick and are SimpleX, never by name
-          # alone. Its process is the AppImage's usr/bin/simplex launcher.
-          mp=/mnt/private-local
-          if ${pkgs.util-linux}/bin/mountpoint -q "$mp"; then
-            pids=()
-            for pid in $(${pkgs.psmisc}/bin/fuser -m "$mp" 2>/dev/null); do
-              ${pkgs.gnugrep}/bin/grep -qai simplex "/proc/$pid/cmdline" 2>/dev/null && pids+=("$pid")
-            done
-            if [ ''${#pids[@]} -gt 0 ]; then
-              echo "Closing SimpleX first (its chats are on the stick too)..."
-              kill "''${pids[@]}" 2>/dev/null || true
-              for _ in $(seq 30); do
-                alive=0
-                for pid in "''${pids[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
-                [ "$alive" -eq 0 ] && break
-                sleep 0.5
-              done
-            fi
-          fi
+          # private-local -u itself closes SimpleX and the Survival Library first
+          # (privateLocal.closeOnLock, hardware.nix), since both read from the stick
           if private-local -u; then
             sleep 3
           else

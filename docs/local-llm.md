@@ -29,8 +29,9 @@ private-local -u    # stop Open WebUI, unmount, lock
 
 While it is locked, Open WebUI is stopped and `opencode` / `opencode-unsafe` refuse to start,
 so nothing is ever written to an unencrypted disk. Quit opencode before `private-local -u`.
-Otherwise the unmount is refused and the command lists what is still using it. Ollama keeps
-running either way, because it stores no prompts. `llm-status` shows whether the partition is
+Desktop apps listed in `privateLocal.closeOnLock` (SimpleX, see [simplex.md](simplex.md)) are
+quit for you; anything else still holding it makes the unmount refuse, and the command
+lists what is still using it. Ollama keeps running either way, because it stores no prompts. `llm-status` shows whether the partition is
 unlocked. Set by `localLlm.private.dir` in `hosts/gaming-pc/apps.nix`.
 
 ## Reaching it

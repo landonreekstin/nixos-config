@@ -19,7 +19,12 @@
     # The `private-local` command: his encrypted USB stick (partlabel private-local),
     # unlocked only by hand. SimpleX and his private AI keep their chats there (apps.nix).
     # The stick itself is set up by blaney-todo runbook 16, Part 2.
-    privateLocal.enable = true;
+    privateLocal = {
+      enable = true;
+      # his Survival Library server reads its .zim files from the stick (home.nix), so
+      # locking quits it; SimpleX adds itself (programs/simplex.nix)
+      closeOnLock = [ "kiwix-serve" ];
+    };
   };
 
   # Classic Bluetooth only. His JBL Charge 4 also advertises over Bluetooth Low Energy,

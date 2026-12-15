@@ -141,6 +141,11 @@ in
 
     environment.systemPackages = [ (if usePrivate then guarded else base) ];
 
+    # `private-local -u` quits SimpleX instead of refusing to lock while it is open. Its
+    # process is the AppImage's usr/bin/simplex launcher (the JVM runs in-process).
+    customConfig.hardware.privateLocal.closeOnLock =
+      lib.mkIf (usePrivate && priv.unlockCommand == "private-local") [ "simplex" ];
+
     home-manager.users.${userName} = lib.mkIf (usePrivate && config.customConfig.homeManager.enable)
       ({ config, ... }: {
         xdg.dataFile.simplex.source = config.lib.file.mkOutOfStoreSymlink dirs.data;
