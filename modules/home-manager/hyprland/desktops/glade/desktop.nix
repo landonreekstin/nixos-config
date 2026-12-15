@@ -398,7 +398,9 @@ in
         on-click = "glade-games"; # games.nix
       };
       "wlr/taskbar" = {
-        format = "{icon} {name}"; # the app's name: a terminal's title is just "~"
+        # just the picture (his pick, 2026-12-14): with names, a busy day pushed the clock off
+        # the bar. Pointing at one shows its title.
+        format = "{icon}";
         icon-size = 18;
         all-outputs = true;
         on-click = "activate";
