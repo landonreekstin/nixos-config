@@ -8,6 +8,7 @@ A private, offline LLM stack on **gaming-pc** (`customConfig.programs.localLlm`,
 | Ollama (CUDA) | runs the models, API on `127.0.0.1:11434` only | `ollama.service` |
 | Open WebUI | ChatGPT-style web chat, history kept on gaming-pc | `open-webui.service` |
 | opencode | terminal coding agent (like Claude Code), talks to Ollama, sandboxed | run `opencode` in a project |
+| mcp-nixos | the same nixpkgs/NixOS/home-manager lookup MCP server Claude Code has, for opencode; HTTP on `127.0.0.1:8765` only | `mcp-nixos.service` |
 
 Ollama starts at boot. **Open WebUI does not**: the chats live on an encrypted partition, so it
 only runs while that is unlocked (see [Unlock first](#unlock-first-private-local)). An idle
@@ -67,6 +68,13 @@ plain `ollama pull` with the normal server running **must fail**.
 push`, those commands do reach the network, the same as with Claude Code. The prompts
 and the model never leave the box. Open WebUI in a browser only gets what Open WebUI
 serves it.
+
+**What does leave the box: nix lookups.** opencode's `nixos` MCP server (`mcp-nixos.service`)
+answers by querying search.nixos.org, NixHub and the NixOS wiki, so the search terms the model
+sends it (package and option names) go out over the internet. Chats, files and prompts never
+do. It runs outside the sandbox as its own `DynamicUser` service, bound to 127.0.0.1, and is
+bridged in like Ollama, so the sandbox itself stays offline. Turn it off with
+`localLlm.opencode.nixosMcp.enable = false`.
 
 ## Getting models: `llm-pull`
 
@@ -128,6 +136,10 @@ Sessions are stored in `~/.local/share/opencode`, a symlink into the encrypted p
 (`@ai-sdk/openai-compatible`) was downloaded from npm once into
 `~/.config/opencode/node_modules`. If that folder is ever wiped, run `opencode --net` once to
 fetch it again.
+
+`opencode mcp list` should show `nixos` connected. It is configured as a `remote` MCP server
+(`mcp.nixos` in `opencode.json`), not a stdio one, because a child process inside the
+sandbox would have no network.
 
 ### The sandbox
 
