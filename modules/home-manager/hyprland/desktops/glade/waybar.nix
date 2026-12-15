@@ -44,7 +44,7 @@ in
       tooltip label { color: ${c.text}; }
 
       #custom-glade-home, #custom-glade-apps, #custom-glade-games, #custom-power,
-      #taskbar button, #pulseaudio, #clock, #tray, #custom-vpn {
+      #taskbar button, #pulseaudio, #clock, #tray, #custom-vpn, #custom-branch {
         margin: 5px 4px 6px 4px;
         padding: 0 12px;
         color: ${c.text};
@@ -69,12 +69,17 @@ in
 
       #taskbar button.active { background: ${c.boardHi}; border-color: ${c.pink}; }
       #taskbar button.minimized { opacity: 0.6; }
+      /* window buttons sit a little tighter, so a busy day does not push the clock off the edge */
+      #taskbar button { margin-left: 2px; margin-right: 2px; padding: 0 8px; }
 
       #clock, #pulseaudio, #tray { color: ${c.amber}; }
 
       /* the VPN board glows green while connected and goes dim when it isn't */
       #custom-vpn.on  { color: ${c.moss}; border-color: alpha(${c.moss}, 0.7); text-shadow: 0 0 6px ${c.moss}; }
       #custom-vpn.off { color: alpha(${c.text}, 0.45); }
+      /* the branch board: calm cyan, or glowing pink when there is more to it (point at it to see) */
+      #custom-branch.calm   { color: ${c.cyan}; border-color: alpha(${c.cyan}, 0.5); }
+      #custom-branch.nuance { color: ${c.pink}; border-color: ${c.pink}; text-shadow: 0 0 6px ${c.pink}; }
       #custom-vpn:hover { color: #ffffff; background: ${c.boardHi}; border-color: ${c.pink}; }
     '';
   };
