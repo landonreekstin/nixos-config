@@ -184,6 +184,41 @@
         categories = [ "System" "TerminalEmulator" ];
         settings.StartupWMClass = "kitty";
       };
+      # His private AI (runbook 16): "Unlock AI" asks for the USB stick's passphrase in a
+      # terminal, then opens the chat in his browser once it is up; "Lock AI" locks it again
+      # (always before pulling the stick out). Names and the glowing squid are his picks.
+      xdg.desktopEntries.unlock-ai = {
+        name = "Unlock AI";
+        comment = "Unlock your private AI and open its chat";
+        exec = "kitty --title \"Unlock AI\" ${pkgs.writeShellScript "unlock-ai" ''
+          private-local
+          if private-local -s | ${pkgs.gnugrep}/bin/grep -q '^Unlocked'; then
+            echo "Starting your AI chat..."
+            for _ in $(seq 120); do
+              ${pkgs.curl}/bin/curl -sf http://localhost:8080/health >/dev/null && break
+              sleep 1
+            done
+            xdg-open http://localhost:8080
+            sleep 2
+          else
+            read -r -p "Not unlocked. Press Enter to close." _
+          fi
+        ''}";
+        icon = "${../../assets/blaney/internet-squid.svg}";
+        terminal = false;
+        categories = [ "Utility" ];
+      };
+      xdg.desktopEntries.lock-ai = {
+        name = "Lock AI";
+        comment = "Lock your private AI (do this before pulling the USB stick out)";
+        exec = "kitty --title \"Lock AI\" ${pkgs.writeShellScript "lock-ai" ''
+          private-local -u
+          sleep 3
+        ''}";
+        icon = "${../../assets/blaney/internet-squid.svg}";
+        terminal = false;
+        categories = [ "Utility" ];
+      };
       # Minecraft straight into his CurseForge modpack, skipping Prism's window: the
       # Game category puts it in the Glade's Games tab. The instance lives in his
       # home (~/.local/share/PrismLauncher/instances), imported from a friend's export.

@@ -16,6 +16,8 @@
       solaar.enable = true;
     };
     wifi.waybar.enable = true;  # USB WiFi dongle (wlp38s0f3u1) — picker in the Hyprland bar
+    # His USB stick is the encrypted drive his private AI chats live on (runbook 16).
+    privateLocal.enable = true;
   };
 
   # Classic Bluetooth only. His JBL Charge 4 also advertises over Bluetooth Low Energy,

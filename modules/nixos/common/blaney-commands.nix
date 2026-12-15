@@ -889,6 +889,15 @@ in
           work-notes             Have Claude work through that list by itself
                                  (run it in a second terminal)
 
+        YOUR PRIVATE AI (plug in your USB stick first)
+          Unlock AI / Lock AI   App menu buttons: unlock your AI and open its chat,
+                                or lock it (always lock before pulling the stick out)
+          private-local         Unlock it in a terminal (asks for your passphrase)
+          private-local -u      Lock it
+          llm-status            Is the AI running, and what is loaded
+          opencode              An offline coding helper, in a project folder
+                                (only while unlocked)
+
         GAMES
           batman join    The Batman: play Robin in Lando's game (homelab VPN on)
           batman coop    The Batman: two players on this PC (also in the start menu)
