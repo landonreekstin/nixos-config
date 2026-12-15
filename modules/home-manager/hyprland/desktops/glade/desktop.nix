@@ -119,13 +119,16 @@ let
       old=$(g rev-list --count HEAD..origin/main)
       [ "$old" -gt 0 ] && notes+=("main has $old newer change(s) this branch does not have")
     fi
+    # the bar shows a short name (no "blaney/", long ones trimmed) so the clock never gets pushed off;
+    # pointing at it still gives the whole name
+    short=''${branch#blaney/}; [ ''${#short} -gt 16 ] && short="''${short:0:15}…"
     stashes=$(g stash list | wc -l)
     [ "$stashes" -gt 0 ] && notes+=("$stashes bit(s) of work put aside (stashed)")
     if [ ''${#notes[@]} -eq 0 ]; then
-      jq -cn --arg b "$branch" '{text: ("⎇ " + $b), class: "calm", tooltip: ("On branch " + $b + "\nEverything is saved and up to date")}'
+      jq -cn --arg b "$branch" --arg s "$short" '{text: ("⎇ " + $s), class: "calm", tooltip: ("On branch " + $b + "\nEverything is saved and up to date")}'
     else
       tip=$(printf '• %s\n' "''${notes[@]}")
-      jq -cn --arg b "$branch" --arg t "$tip" '{text: ("⎇ " + $b + " ✦"), class: "nuance", tooltip: ("On branch " + $b + "\n" + ($t | rtrimstr("\n")))}'
+      jq -cn --arg b "$branch" --arg s "$short" --arg t "$tip" '{text: ("⎇ " + $s + " ✦"), class: "nuance", tooltip: ("On branch " + $b + "\n" + ($t | rtrimstr("\n")))}'
     fi
   '';
 

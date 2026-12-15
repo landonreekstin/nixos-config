@@ -69,6 +69,8 @@ in
 
       #taskbar button.active { background: ${c.boardHi}; border-color: ${c.pink}; }
       #taskbar button.minimized { opacity: 0.6; }
+      /* window buttons sit a little tighter, so a busy day does not push the clock off the edge */
+      #taskbar button { margin-left: 2px; margin-right: 2px; padding: 0 8px; }
 
       #clock, #pulseaudio, #tray { color: ${c.amber}; }
 
