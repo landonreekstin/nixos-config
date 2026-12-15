@@ -32,6 +32,7 @@ let
     DIR=${lib.escapeShellArg cfg.mountPoint}
     MOUNT_UNIT=${lib.escapeShellArg mountUnit}
     FILEMANAGER=${lib.escapeShellArg fileManager}
+    NO_OPEN=0
 
     # The store copy of sudo isn't setuid — only the NixOS security wrapper works.
     SUDO=/run/wrappers/bin/sudo
@@ -40,6 +41,7 @@ let
     usage() {
       cat <<'USAGE'
     Usage: private-local        unlock the private partition and open it
+           private-local -n     unlock it without opening the file manager
            private-local -u     lock it again
            private-local -s     is it unlocked?
            private-local -h     this help
@@ -54,6 +56,7 @@ let
     is_open() { [ -e "/dev/mapper/$MAPPER" ]; }
 
     open_in_file_manager() {
+      [ "$NO_OPEN" = 1 ] && return 0
       [ -n "''${DISPLAY-}''${WAYLAND_DISPLAY-}" ] || return 0
       [ -n "$FILEMANAGER" ] || return 0
       # shellcheck disable=SC2086
@@ -131,7 +134,7 @@ let
         if ! "$SUDO" "$SYSTEMCTL" stop "$MOUNT_UNIT" || is_mounted; then
           echo "Could not unmount $DIR — something is still using it:" >&2
           "$SUDO" ${pkgs.psmisc}/bin/fuser -vm "$DIR" >&2 || true
-          echo "Close it (e.g. quit opencode) and run private-local -u again." >&2
+          echo "Close it (e.g. quit opencode or SimpleX) and run private-local -u again." >&2
           exit 1
         fi
       fi
@@ -156,6 +159,7 @@ let
         fi
         exit 0
         ;;
+      -n|--no-open)  NO_OPEN=1; do_unlock; exit 0 ;;
       "")  do_unlock; exit 0 ;;
       *)   usage >&2; exit 1 ;;
     esac

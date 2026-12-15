@@ -54,6 +54,11 @@
       # it, so it is off rather than half-working. See modules/nixos/programs/partydeck.nix.
       partydeck.enable = false;
       claudeCode.enable = true;
+      # SimpleX Chat, its chats on his encrypted private-local USB stick: it only opens
+      # while that is unlocked (and offers to unlock it). Until the stick is set up
+      # (blaney-todo runbook 16, Part 2) it just says the drive is locked.
+      # modules/nixos/programs/simplex.nix, docs/simplex.md.
+      simplex = { enable = true; private.dir = "/mnt/private-local/simplex"; };
       # His R62D game (github.com/cblaney00/r62d) as an app; port 6262 open so friends can join his games.
       r62d = { enable = true; openFirewall = true; };
       # His VibeNote notes app (github.com/cblaney00/vibenote): "VibeNote" in the start menu.
