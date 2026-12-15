@@ -63,6 +63,15 @@
       r62d = { enable = true; openFirewall = true; };
       # His VibeNote notes app (github.com/cblaney00/vibenote): "VibeNote" in the start menu.
       vibenote.enable = true;
+      # His own private AI (docs/local-llm.md, runbook 16). RTX 3060 = compute 8.6. Models stay on
+      # the internal disk (/ has room); chats live only on his encrypted USB stick. Localhost only.
+      # No qwen4:35b-a3b: it is 36 GB and he has 31 GB of RAM + 12 GB of VRAM.
+      localLlm = {
+        enable = true;
+        cudaArches = [ "sm_86" ];
+        private.dir = "/mnt/private-local/llm";
+        opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
+      };
       # His soft gold ripple on the G915 keys (github.com/cblaney00/keyripple), over the
       # teal that g915-replug sets in hardware.nix. Resting teal at full strength: he
       # wanted it brighter than the app's own 40 %.

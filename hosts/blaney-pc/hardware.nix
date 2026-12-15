@@ -17,8 +17,8 @@
     };
     wifi.waybar.enable = true;  # USB WiFi dongle (wlp38s0f3u1) — picker in the Hyprland bar
     # The `private-local` command: his encrypted USB stick (partlabel private-local),
-    # unlocked only by hand. SimpleX keeps its chats there (apps.nix). The stick itself
-    # is set up by blaney-todo runbook 16, Part 2; until then it reports the drive missing.
+    # unlocked only by hand. SimpleX and his private AI keep their chats there (apps.nix).
+    # The stick itself is set up by blaney-todo runbook 16, Part 2.
     privateLocal.enable = true;
   };
 
