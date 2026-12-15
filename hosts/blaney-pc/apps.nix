@@ -10,6 +10,25 @@
   services.dbus.packages = [ pkgs.kdePackages.ksystemstats ];
   systemd.packages = [ pkgs.kdePackages.ksystemstats ];
 
+  # n8n for his vibin8n app (~/projects/vibin8n/docs/n8n.md): n8n's official image, because
+  # n8n is unfree in nixpkgs, so services.n8n would compile it here. Localhost only on 5678,
+  # where vibin8n expects it; his account, API key and workflows live in the n8n_data
+  # volume. Pinned: bump the tag by hand (3.5.8 was "stable" on 2026-12-15).
+  virtualisation.oci-containers.containers.n8n = {
+    # from GitHub's registry: Docker Hub rate-limits anonymous pulls and refused the first one
+    image = "ghcr.io/n8n-io/n8n:3.5.8";
+    autoStart = true;
+    ports = [ "127.0.0.1:5678:5678" ];
+    volumes = [ "n8n_data:/home/node/.n8n" ];
+    environment = {
+      GENERIC_TIMEZONE = config.time.timeZone;
+      TZ = config.time.timeZone;
+      N8N_SECURE_COOKIE = "false"; # plain http on localhost
+      N8N_DIAGNOSTICS_ENABLED = "false";
+      N8N_PERSONALIZATION_ENABLED = "false";
+    };
+  };
+
   # Game downloads must never make the desktop lag. ananicy-cpp keeps the download and
   # install work of game launchers below everything else: the CachyOS rules already push
   # Steam's shader building (fossilize_replay) and Heroic's GOG/Epic downloaders down and
