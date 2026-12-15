@@ -28,6 +28,9 @@
       N8N_PERSONALIZATION_ENABLED = "false";
     };
   };
+  # vibin8n serves his Claude sign-in to n8n on 5679; the container reaches the host over
+  # podman's bridge (host.containers.internal = 10.88.0.1), so open it there only
+  networking.firewall.interfaces.podman0.allowedTCPPorts = [ 5679 ];
 
   # Game downloads must never make the desktop lag. ananicy-cpp keeps the download and
   # install work of game launchers below everything else: the CachyOS rules already push
