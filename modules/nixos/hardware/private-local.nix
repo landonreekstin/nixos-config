@@ -129,16 +129,21 @@ let
 
     # Desktop apps that keep their data on it (closeOnLock, e.g. SimpleX) would make the
     # unmount below refuse. Ask them to quit (SIGTERM: a normal quit, so they save on the
-    # way out), but only processes that are actually holding the mount AND whose process
-    # name (comm) is exactly one of them: never by name alone, never this script.
+    # way out), but only processes that are actually holding the mount AND whose program
+    # is exactly one of them: never by name alone, never this script. "Program" is the
+    # executable's file name or the process name: SimpleX's AppImage starts it through an
+    # `AppRun` symlink, so its process name is AppRun while its executable is usr/bin/simplex.
     close_apps() {
       local names=(${lib.escapeShellArgs cfg.closeOnLock})
       [ ''${#names[@]} -gt 0 ] || return 0
-      local pid name pids=() shown=()
+      local pid name exe comm pids=() shown=()
       for pid in $(${pkgs.psmisc}/bin/fuser -m "$DIR" 2>/dev/null); do
         [ "$pid" = "$$" ] && continue
+        exe=$(${pkgs.coreutils}/bin/readlink "/proc/$pid/exe" 2>/dev/null) || exe=
+        exe=''${exe% (deleted)}; exe=''${exe##*/}
+        comm=$(${pkgs.coreutils}/bin/cat "/proc/$pid/comm" 2>/dev/null) || comm=
         for name in "''${names[@]}"; do
-          if [ "$(${pkgs.coreutils}/bin/cat "/proc/$pid/comm" 2>/dev/null)" = "$name" ]; then
+          if [ "$exe" = "$name" ] || [ "$comm" = "$name" ]; then
             pids+=("$pid")
             [[ " ''${shown[*]-} " == *" $name "* ]] || shown+=("$name")
             break
@@ -226,9 +231,10 @@ in
       example = [ "simplex" "kiwix-serve" ];
       description = ''
         Desktop apps that keep data on the partition, so `private-local -u` quits them
-        (SIGTERM) before unmounting instead of refusing. Each entry must equal the process
-        name (`/proc/<pid>/comm`: at most 15 characters; a nixpkgs-wrapped binary shows as
-        `.<name>-wrapped`) of a process holding the mount; nothing else is touched.
+        (SIGTERM) before unmounting instead of refusing. Each entry must equal the file
+        name of the executable (`/proc/<pid>/exe`) or the process name (`/proc/<pid>/comm`)
+        of a process holding the mount; nothing else is touched. A nixpkgs-wrapped binary
+        shows as `.<name>-wrapped` in both.
         Services don't belong here: they `bindsTo` the mount unit and stop with it. Apps
         add themselves (programs/simplex.nix).
       '';

@@ -34,8 +34,9 @@ Nothing can be written to the unencrypted disk while it is locked: the symlinks 
 
 **Locking while SimpleX runs:** `private-local -u` quits it first (SIGTERM, the same as a normal
 quit), then locks. The module adds `"simplex"` to `customConfig.hardware.privateLocal.closeOnLock`:
-on lock, processes that hold the mount *and* whose process name is exactly `simplex` (the
-AppImage launcher; the JVM runs inside it) are asked to quit, with up to 15 s to save. Nothing
+on lock, processes that hold the mount *and* whose executable is exactly `simplex`
+(the AppImage's `usr/bin/simplex`, started through an `AppRun` symlink, so its process name
+is `AppRun`; the JVM runs inside it) are asked to quit, with up to 15 s to save. Nothing
 else is touched, so a terminal or editor sitting in `/mnt/private-local` still makes the lock
 refuse and list what holds it.
 

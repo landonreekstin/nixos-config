@@ -142,7 +142,7 @@ in
     environment.systemPackages = [ (if usePrivate then guarded else base) ];
 
     # `private-local -u` quits SimpleX instead of refusing to lock while it is open. Its
-    # process is the AppImage's usr/bin/simplex launcher (the JVM runs in-process).
+    # executable is the AppImage's usr/bin/simplex (process name AppRun; the JVM runs in it).
     customConfig.hardware.privateLocal.closeOnLock =
       lib.mkIf (usePrivate && priv.unlockCommand == "private-local") [ "simplex" ];
 
