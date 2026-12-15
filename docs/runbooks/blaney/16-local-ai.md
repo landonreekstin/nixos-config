@@ -40,8 +40,9 @@ Everything this needs is already on `main`:
        stick, and loading tens of GB from a flash drive would be painfully slow. If `/` is too small,
        pick another internal disk, or say so in the PR. Don't fill his root disk.
      - `opencode.models`: same as gaming-pc, minus anything you skip in the model step.
-   - `hosts/blaney-pc/hardware.nix`: `privateLocal.enable = true;` (the default device
-     `/dev/disk/by-partlabel/private-local` is what Part 2 creates).
+   - `hosts/blaney-pc/hardware.nix` already has `privateLocal.enable = true;` (SimpleX Chat
+     turned it on, see `docs/simplex.md`). The default device
+     `/dev/disk/by-partlabel/private-local` is what Part 2 creates. Leave it as it is.
 4. **Ask Blaney: app-menu entries, or just the terminal commands?** Lando wants this to be his
    choice. Put it to him plainly, along these lines: "Do you want buttons in your app menu to unlock
    and lock your private AI, or are you happy typing `private-local` in a terminal?"
@@ -132,12 +133,19 @@ waiting for Blaney. Wiping a drive and choosing a passphrase both need him there
    - Unlock again: his chat is still there.
    - Also check that opencode works for him while it's unlocked: `runuser -u insideabush -- …`, in a
      project folder, sandboxed, offline.
-4. Mark the PR ready, and note what was verified on the real hardware.
+4. **SimpleX Chat uses the same stick** (`docs/simplex.md`). While it is unlocked, he opens
+   SimpleX from his app menu. It must open, and `/mnt/private-local/simplex/data` must fill
+   with its `simplex_v1_*` files once he creates his profile. Then lock: `private-local -u`
+   refuses while SimpleX is open (it names it), so he quits SimpleX first. With the stick locked,
+   opening SimpleX from the menu must offer to unlock it rather than open. With the stick
+   unplugged it must say to plug it in.
+5. Mark the PR ready, and note what was verified on the real hardware.
 
 **Done when:**
 - With the stick locked, nothing AI-related holds his chats, and opencode refuses to start.
 - With it unlocked, he can chat at http://localhost:8080 on his GPU, and his chats survive a lock/unlock.
 - Everything he typed lives only under `/mnt/private-local/llm` on the encrypted stick.
+- SimpleX opens only while the stick is unlocked, and its chats live under `/mnt/private-local/simplex`.
 
 **Notes, so Claude doesn't get these wrong:**
 - **Don't touch the shared modules for blaney-only choices.** If something in `local-llm.nix` /
