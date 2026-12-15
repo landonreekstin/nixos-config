@@ -20,5 +20,6 @@
     ./vibe-projects.nix
     ./comfyui.nix
     ./local-llm.nix
+    ./simplex.nix
   ];
 }
