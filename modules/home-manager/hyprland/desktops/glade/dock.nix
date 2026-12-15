@@ -24,6 +24,7 @@ let
     # his own app (hosts/blaney-pc/home.nix); a favourite that isn't installed is skipped
     "f-117.desktop"
     "vibenote.desktop" # his VibeNote app (modules/nixos/programs/vibenote.nix)
+    "vibin8n.desktop" # his vibin8n app (~/projects/vibin8n puts this launcher in place)
   ];
 
 

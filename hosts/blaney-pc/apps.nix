@@ -10,6 +10,28 @@
   services.dbus.packages = [ pkgs.kdePackages.ksystemstats ];
   systemd.packages = [ pkgs.kdePackages.ksystemstats ];
 
+  # n8n for his vibin8n app (~/projects/vibin8n/docs/n8n.md): n8n's official image, because
+  # n8n is unfree in nixpkgs, so services.n8n would compile it here. Localhost only on 5678,
+  # where vibin8n expects it; his account, API key and workflows live in the n8n_data
+  # volume. Pinned: bump the tag by hand (3.5.8 was "stable" on 2026-12-15).
+  virtualisation.oci-containers.containers.n8n = {
+    # from GitHub's registry: Docker Hub rate-limits anonymous pulls and refused the first one
+    image = "ghcr.io/n8n-io/n8n:3.5.8";
+    autoStart = true;
+    ports = [ "127.0.0.1:5678:5678" ];
+    volumes = [ "n8n_data:/home/node/.n8n" ];
+    environment = {
+      GENERIC_TIMEZONE = config.time.timeZone;
+      TZ = config.time.timeZone;
+      N8N_SECURE_COOKIE = "false"; # plain http on localhost
+      N8N_DIAGNOSTICS_ENABLED = "false";
+      N8N_PERSONALIZATION_ENABLED = "false";
+    };
+  };
+  # vibin8n serves his Claude sign-in to n8n on 5679; the container reaches the host over
+  # podman's bridge (host.containers.internal = 10.88.0.1), so open it there only
+  networking.firewall.interfaces.podman0.allowedTCPPorts = [ 5679 ];
+
   # Game downloads must never make the desktop lag. ananicy-cpp keeps the download and
   # install work of game launchers below everything else: the CachyOS rules already push
   # Steam's shader building (fossilize_replay) and Heroic's GOG/Epic downloaders down and
@@ -63,6 +85,15 @@
       r62d = { enable = true; openFirewall = true; };
       # His VibeNote notes app (github.com/cblaney00/vibenote): "VibeNote" in the start menu.
       vibenote.enable = true;
+      # His own private AI (docs/local-llm.md, runbook 16). RTX 3060 = compute 8.6. Models stay on
+      # the internal disk (/ has room); chats live only on his encrypted USB stick. Localhost only.
+      # No qwen4:35b-a3b: it is 36 GB and he has 31 GB of RAM + 12 GB of VRAM.
+      localLlm = {
+        enable = true;
+        cudaArches = [ "sm_86" ];
+        private.dir = "/mnt/private-local/llm";
+        opencode.models = [ "gpt-oss:20b" "gemma4:26b" ];
+      };
       # His soft gold ripple on the G915 keys (github.com/cblaney00/keyripple), over the
       # teal that g915-replug sets in hardware.nix. Resting teal at full strength: he
       # wanted it brighter than the app's own 40 %.

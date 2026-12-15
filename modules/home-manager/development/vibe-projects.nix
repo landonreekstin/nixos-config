@@ -100,6 +100,10 @@ let
       If a tool is missing, do not install anything; tell him in one sentence to close
       this, run `vibe` and choose "Change or fix something on your
       computer" to ask for it.'';
+    liveBlenderRule = ''
+      To show him a model in Blender, put the window on his screen as him, after the
+      `chown`: `play-on-desktop ${userName} blender-live <file.blend>`. It also runs the
+      MCP bridge, so you can see his view and he can see your changes.'';
   } + ''
 
     *(End of the game-projects section.)*

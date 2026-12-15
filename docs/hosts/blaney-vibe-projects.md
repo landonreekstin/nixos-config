@@ -174,9 +174,13 @@ reverse-engineering mode point for point:
   session. Claude checks its own work headless first (`xvfb-run` screenshot).
 - `workspace.enable = false` on blaney-pc hides `gd` and `~/gamedev`, for the same reason
   as `re`.
+- **3D models** come from Blender (see [gamedev.md#blender](../gamedev.md#blender)). The
+  session builds and checks them headless as root. To show him one in a Blender window,
+  it runs `play-on-desktop insideabush blender-live <file>`.
 
 Everything the profile pulls in is in cache.nixos.org (unstable godot, love, pygame-ce,
-libresprite …); only the plugin copy and the small wrappers build locally.
+libresprite, blender …); only the plugin copy, the Blender MCP server and the small
+wrappers build locally.
 
 ### Games shared with lando (prin-rpg)
 

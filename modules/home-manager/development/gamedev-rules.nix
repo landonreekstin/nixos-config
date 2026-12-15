@@ -9,6 +9,8 @@
   runGameRule,
   # Where a missing tool should be requested (one sentence, Markdown).
   missingToolRule,
+  # How a Blender window the user can watch gets opened (one sentence, Markdown).
+  liveBlenderRule,
 }:
 
 ''
@@ -21,7 +23,9 @@
   - At the start of every game-dev task, and again whenever the task changes direction,
     invoke the **`gamedev:router`** skill and do what it says: it fingerprints the
     project, names the few skills that apply, and you read only those.
-  - Don't bulk-load skills, and don't name a skill that is not in the catalog.
+  - Don't bulk-load skills, and don't name a skill that is not in the catalog. One
+    skill is ours, not upstream's, so the router never names it:
+    `gamedev:blender-modeling` (see "3D models" below).
   - Skill files are read-only (they live in the Nix store). Nothing to install —
     never run `npx skills add` or `claude plugin install`.
 
@@ -33,6 +37,7 @@
   | LÖVE | `love` | 11.5 |
   | pygame-ce | `python3` (with `pygame`, `pillow`, `numpy`) | 2.5 |
   | Phaser / PixiJS / three.js | `node`, `npm` (add the library with npm in the project) | Node 24 |
+  | Blender (3D models, not an engine) | `blender`, plus `blender-check`, `blender-preview`, `blender-bridge`, `blender-live` | 5.1 |
 
   **Not installed:** Unity, Unreal and Roblox (no way to run them here), and Bevy,
   Ebitengine and Defold. If a game would need one of those, say so plainly instead of
@@ -42,11 +47,22 @@
   Also on PATH: `imagemagick` (`magick`), `libresprite` (pixel art), `sox`, `ffmpeg`,
   `xvfb-run`, `xdotool`, `git`. ${missingToolRule}
 
+  ## 3D models
+
+  For any 3D model (prop, building, vehicle, character, rig, animation, a `.glb` or
+  `.blend`), invoke **`gamedev:blender-modeling`**, along with whatever the router
+  picks. Models are built by a script with Blender and exported to `.glb`. The `blender`
+  MCP server (Blender Lab's) is loaded in this session for driving Blender. A model is
+  done when `blender-check` is clean, you have looked at its `blender-preview` sheet, and
+  it has been seen in the game.
+
+  ${liveBlenderRule}
+
   ## Project layout
 
   | Path | Holds |
   |---|---|
-  | `assets/` | art, audio and fonts used by the game |
+  | `assets/` | art, audio and fonts used by the game; 3D models in `assets/models/`, their build scripts in `assets/models/src/` |
   | `docs/` | design notes, anything longer than CLAUDE.md should carry |
   | `CLAUDE.md` | what the game is and how it is built — keep it current |
   | engine files | whatever the chosen engine wants (`project.godot`, `main.lua`, `package.json`, ...) at the project root |
