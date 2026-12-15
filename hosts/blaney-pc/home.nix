@@ -212,12 +212,38 @@
         name = "Lock AI";
         comment = "Lock your private AI (do this before pulling the USB stick out)";
         exec = "kitty --title \"Lock AI\" ${pkgs.writeShellScript "lock-ai" ''
+          # the Survival Library reads from the stick, so close it first or the stick stays busy
+          ${pkgs.procps}/bin/pkill -x kiwix-serve || true
           private-local -u
           sleep 3
         ''}";
         icon = "${../../assets/blaney/internet-squid.svg}";
         terminal = false;
         categories = [ "Utility" ];
+      };
+      # His offline survival library (.zim files from kiwix.org, on his USB stick next to the
+      # AI's chats, so it travels with the stick): serves them all on localhost:8090 and opens
+      # the browser. Only while the stick is unlocked.
+      xdg.desktopEntries.survival-library = {
+        name = "Survival Library";
+        comment = "Offline survival, first aid and travel guides from your USB stick";
+        exec = "kitty --title \"Survival Library\" ${pkgs.writeShellScript "survival-library" ''
+          lib=/mnt/private-local/library
+          if ! ls "$lib"/*.zim >/dev/null 2>&1; then
+            echo "Your library is on the USB stick: plug it in and click Unlock AI first."
+            read -r -p "Press Enter to close." _; exit 0
+          fi
+          if ! ${pkgs.curl}/bin/curl -sf http://localhost:8090/ >/dev/null; then
+            ${pkgs.util-linux}/bin/setsid ${pkgs.kiwix-tools}/bin/kiwix-serve \
+              --address=127.0.0.1 --port=8090 "$lib"/*.zim >/dev/null 2>&1 &
+            for _ in $(seq 20); do ${pkgs.curl}/bin/curl -sf http://localhost:8090/ >/dev/null && break; sleep 0.5; done
+          fi
+          xdg-open http://localhost:8090
+          sleep 2
+        ''}";
+        icon = "${../../assets/blaney/internet-squid.svg}";
+        terminal = false;
+        categories = [ "Education" ];
       };
       # Minecraft straight into his CurseForge modpack, skipping Prism's window: the
       # Game category puts it in the Glade's Games tab. The instance lives in his

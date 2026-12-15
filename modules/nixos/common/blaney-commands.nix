@@ -897,6 +897,8 @@ in
           llm-status            Is the AI running, and what is loaded
           opencode              An offline coding helper, in a project folder
                                 (only while unlocked)
+          Survival Library      App menu: offline survival, first aid and travel
+                                guides (from the stick, while it is unlocked)
 
         GAMES
           batman join    The Batman: play Robin in Lando's game (homelab VPN on)
