@@ -127,14 +127,51 @@ let
       open_in_file_manager
     }
 
+    # Desktop apps that keep their data on it (closeOnLock, e.g. SimpleX) would make the
+    # unmount below refuse. Ask them to quit (SIGTERM: a normal quit, so they save on the
+    # way out), but only processes that are actually holding the mount AND whose program
+    # is exactly one of them: never by name alone, never this script. "Program" is the
+    # executable's file name or the process name: SimpleX's AppImage starts it through an
+    # `AppRun` symlink, so its process name is AppRun while its executable is usr/bin/simplex.
+    close_apps() {
+      local names=(${lib.escapeShellArgs cfg.closeOnLock})
+      [ ''${#names[@]} -gt 0 ] || return 0
+      local pid name exe comm pids=() shown=()
+      for pid in $(${pkgs.psmisc}/bin/fuser -m "$DIR" 2>/dev/null); do
+        [ "$pid" = "$$" ] && continue
+        exe=$(${pkgs.coreutils}/bin/readlink "/proc/$pid/exe" 2>/dev/null) || exe=
+        exe=''${exe% (deleted)}; exe=''${exe##*/}
+        comm=$(${pkgs.coreutils}/bin/cat "/proc/$pid/comm" 2>/dev/null) || comm=
+        for name in "''${names[@]}"; do
+          if [ "$exe" = "$name" ] || [ "$comm" = "$name" ]; then
+            pids+=("$pid")
+            [[ " ''${shown[*]-} " == *" $name "* ]] || shown+=("$name")
+            break
+          fi
+        done
+      done
+      [ ''${#pids[@]} -gt 0 ] || return 0
+      echo "Closing ''${shown[*]} first (it keeps its data on $DIR)..."
+      kill "''${pids[@]}" 2>/dev/null || true
+      local _ alive
+      for _ in $(${pkgs.coreutils}/bin/seq 30); do
+        alive=0
+        for pid in "''${pids[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
+        [ "$alive" -eq 0 ] && return 0
+        ${pkgs.coreutils}/bin/sleep 0.5
+      done
+      echo "''${shown[*]} did not close within 15 s." >&2
+    }
+
     do_lock() {
       if is_mounted; then
+        close_apps
         # Stopping the mount unit stops everything that BindsTo it first (Open WebUI, ...)
         # and then unmounts.
         if ! "$SUDO" "$SYSTEMCTL" stop "$MOUNT_UNIT" || is_mounted; then
           echo "Could not unmount $DIR — something is still using it:" >&2
           "$SUDO" ${pkgs.psmisc}/bin/fuser -vm "$DIR" >&2 || true
-          echo "Close it (e.g. quit opencode or SimpleX) and run private-local -u again." >&2
+          echo "Close it (e.g. quit opencode, or a terminal sitting in $DIR) and run private-local -u again." >&2
           exit 1
         fi
       fi
@@ -186,6 +223,20 @@ in
       description = ''
         Where `private-local` mounts it. Created on unlock and removed on lock, so no
         empty directory is left for a stray write to land on the root disk.
+      '';
+    };
+    closeOnLock = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "simplex" "kiwix-serve" ];
+      description = ''
+        Desktop apps that keep data on the partition, so `private-local -u` quits them
+        (SIGTERM) before unmounting instead of refusing. Each entry must equal the file
+        name of the executable (`/proc/<pid>/exe`) or the process name (`/proc/<pid>/comm`)
+        of a process holding the mount; nothing else is touched. A nixpkgs-wrapped binary
+        shows as `.<name>-wrapped` in both.
+        Services don't belong here: they `bindsTo` the mount unit and stop with it. Apps
+        add themselves (programs/simplex.nix).
       '';
     };
   };

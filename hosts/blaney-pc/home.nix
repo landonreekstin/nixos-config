@@ -212,10 +212,14 @@
         name = "Lock AI";
         comment = "Lock your private AI (do this before pulling the USB stick out)";
         exec = "kitty --title \"Lock AI\" ${pkgs.writeShellScript "lock-ai" ''
-          # the Survival Library reads from the stick, so close it first or the stick stays busy
-          ${pkgs.procps}/bin/pkill -x kiwix-serve || true
-          private-local -u
-          sleep 3
+          # private-local -u itself closes SimpleX and the Survival Library first
+          # (privateLocal.closeOnLock, hardware.nix), since both read from the stick
+          if private-local -u; then
+            sleep 3
+          else
+            # keep the window open, or the reason it could not lock flashes past unseen
+            read -r -p "Not locked: see above. Press Enter to close." _
+          fi
         ''}";
         icon = "${../../assets/blaney/internet-squid.svg}";
         terminal = false;
