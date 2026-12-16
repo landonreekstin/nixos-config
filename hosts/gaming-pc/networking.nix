@@ -14,7 +14,9 @@ in
       };
       encryptedDns = {
         enable = true;
-        resolver = "cloudflare";
+        # Quad9 (DoH, no logging). Mullvad's DNS IP is unreachable from this network
+        # unless the Mullvad tunnel is up, so it can't be the everyday resolver.
+        resolver = "quad9";
       };
       localDns.server = "192.168.1.76";
       # Verified live on this host 2026-09-14: .lan from /etc/hosts, ~lan-scoped resolver
@@ -71,7 +73,8 @@ in
   # This allows the PC to discover other Samba hosts (like optiplex-nas)
   # on the local network by their hostname.
   services.samba.nmbd.enable = true;
-  networking.firewall.allowedTCPPorts = [ 139 445 4445 ];
+  # No 139/445/4445 here: gaming-pc is only a Samba *client* (no smbd runs), and
+  # clients need no inbound SMB port. 137/138 stay for nmbd name browsing.
   networking.firewall.allowedUDPPorts = [ 137 138 ];
   # R62D: VPN players (Blaney and friends) join a game hosted here at http://192.168.1.76:6262.
   # optiplex-fw rdr's that from wg0 to this host's wg-nas address 10.10.0.11, the same path as
@@ -101,6 +104,10 @@ in
       type = "ethernet";
       interface-name = "enp8s0";
       autoconnect = true;
+      # Win over any leftover hand-made profile for this NIC. An old "firewall-dhcp"
+      # profile kept activating instead of this one, which put the router's DNS on
+      # the link and sent every lookup to the ISP in plaintext.
+      autoconnect-priority = 100;
     };
     ipv4 = {
       method = "auto";

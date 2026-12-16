@@ -380,6 +380,12 @@
     };
   };
 
+  # The Discord Flatpak ships with `devices=all` (every webcam, USB and input device).
+  # It is only the fallback client here (Vesktop is the daily one), so it gets the GPU
+  # and nothing else; voice still works through PipeWire. Re-add "all" if video calls
+  # from the fallback client are ever needed.
+  services.flatpak.overrides."com.discordapp.Discord".Context.devices = [ "!all" "dri" ];
+
   programs.zoom-us.enable = true;
 
   # Bitwarden is the password manager on this machine (see docs/browsers.md).
