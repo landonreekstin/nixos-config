@@ -35,7 +35,18 @@ in
         authorizedKeysInHomedir = true;
         settings = {
           PasswordAuthentication = false;
+          # PasswordAuthentication does not cover this method, and with PAM it IS a
+          # password prompt: until this was set, every ssh.enable host still accepted
+          # the user's password (security audit 2026-12). remote-admin.nix already had it.
+          KbdInteractiveAuthentication = false;
           PermitRootLogin = "no";
+          # Only the host's own user ever logs in over SSH (lando, or heather on atl-mini-pc).
+          AllowUsers = [ config.customConfig.user.name ];
+          MaxAuthTries = 3;
+          # Nothing forwards an agent *into* these hosts (only `ssh blaney`, which lands on
+          # remote-admin.nix's sshd). TCP forwarding stays: ssh -L for xrdp and VS Code
+          # Remote both need it.
+          AllowAgentForwarding = false;
           # Keepalive settings to prevent idle connections from being dropped by firewalls/NAT
           ClientAliveInterval = 60;
           ClientAliveCountMax = 3;
