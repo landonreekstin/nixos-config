@@ -3,8 +3,10 @@
 `customConfig.services.securityMonitor` (`modules/nixos/services/security-monitor.nix`)
 pushes short alerts to a secret ntfy.sh topic. It is separate from the flake-updater topic,
 so security alerts can have their own sound in the ntfy app. Alerts carry only the hostname
-and what changed. The topic name is the only secret: it lives in each host's sops file as
-`security-ntfy-topic`.
+and what changed. The topic name is the only secret: it lives in the host's sops file as
+`security-ntfy-topic` (gaming-pc), or, on hosts whose sops file can only be edited with
+lando's personal age key (optiplex-nas, mini-server), in a root-only
+`/var/lib/security-monitor/ntfy-topic` placed by hand until the private-repo split.
 
 | Alert | When | Priority |
 |---|---|---|
@@ -31,6 +33,9 @@ customConfig.services.securityMonitor = {
 };
 sops.secrets.security-ntfy-topic.sopsFile = ../../secrets/<host>.yaml;
 ```
+
+Or, without sops: `ntfyTopicFile = "/var/lib/security-monitor/ntfy-topic";` and once on the
+host: `sudo install -D -m 600 /dev/stdin /var/lib/security-monitor/ntfy-topic <<< <topic>`.
 
 Add the topic to the host's secrets with
 `sops set secrets/<host>.yaml '["security-ntfy-topic"]' '"<topic>"'`, using the same topic
