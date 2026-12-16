@@ -48,6 +48,9 @@ in
     };
     users.users.${config.customConfig.user.name}.extraGroups = [ "prin-rpg" ];
 
+    # Players reach it through optiplex-fw (pf decides who); this opens it on the host firewall.
+    networking.firewall.allowedUDPPorts = [ cfg.port ];
+
     systemd.services.prin-rpg = {
       description = "Principia RPG online server";
       after = [ "network.target" ];

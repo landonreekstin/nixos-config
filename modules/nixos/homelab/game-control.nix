@@ -146,6 +146,9 @@ in
       "d ${cfg.stateDir} 0755 root root - -"
     ];
 
+    # VPN players (restricted peers included, see optiplex-fw pf.conf) use the dashboard.
+    networking.firewall.allowedTCPPorts = [ cfg.port ];
+
     systemd.services.game-control = {
       description = "Game Control dashboard";
       after = [ "network.target" "docker.service" ];

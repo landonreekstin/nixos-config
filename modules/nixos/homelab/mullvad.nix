@@ -69,6 +69,9 @@ in
       while ! ${mullvad}/bin/mullvad status >/dev/null 2>&1; do sleep 1; done
       ${mullvad}/bin/mullvad auto-connect set on
       ${mullvad}/bin/mullvad lan set allow
+      # Lockdown: if the tunnel is down or disconnected on purpose, block instead of
+      # leaking torrent and *arr traffic out the home IP. LAN (incl. 10.10.0.0/24) stays allowed.
+      ${mullvad}/bin/mullvad lockdown-mode set on
     '';
 
     systemd.services.mullvad-watchdog = lib.mkIf cfg.watchdog.enable {

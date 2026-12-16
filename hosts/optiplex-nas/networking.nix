@@ -22,7 +22,11 @@
         enable = true;
         interface = "enp0s31f6";
       };
-      firewall = { enable = false; };
+      # Host firewall on (Dec 2026 audit): optiplex-fw filters who gets in, this filters
+      # what is listening. Each service module opens its own port; services only nginx
+      # talks to (navidrome 4533, gamarr 5001, soularr 8265, article2pod 8880) listen on
+      # every interface but stay closed here, since nginx reaches them over loopback.
+      firewall.enable = true;
       # The NAS is the .lan server; its own /etc/hosts must use its real address, not
       # the firewall alias it sits behind.
       lanHosts.enable = true;
@@ -55,4 +59,8 @@
     { address = "192.168.1.0"; prefixLength = 24; via = "192.168.100.1"; }
     { address = "10.10.0.0";   prefixLength = 24; via = "192.168.100.1"; }
   ];
+
+  # Mullvad's fwmark policy routing makes a strict reverse-path check judge LAN/VPN
+  # packets against the tunnel table and drop them; loose only requires *a* route back.
+  networking.firewall.checkReversePath = "loose";
 }
