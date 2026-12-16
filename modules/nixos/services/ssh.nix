@@ -32,10 +32,27 @@ in
     {
       services.openssh = {
         enable = true; # Enable the actual SSH service
-        authorizedKeysInHomedir = true;
+        # Only the labelled keys in common/users-groups.nix. A key hand-added to
+        # ~/.ssh/authorized_keys would otherwise outlive every rebuild unseen.
+        authorizedKeysInHomedir = false;
         settings = {
           PasswordAuthentication = false;
+          # PasswordAuthentication does not cover this method, and with PAM it IS a
+          # password prompt: until this was set, every ssh.enable host still accepted
+          # the user's password (security audit 2026-12). remote-admin.nix already had it.
+          KbdInteractiveAuthentication = false;
           PermitRootLogin = "no";
+          # Only the host's own user ever logs in over SSH (lando, or heather on atl-mini-pc).
+          AllowUsers = [ config.customConfig.user.name ];
+          MaxAuthTries = 3;
+          # Nothing forwards an agent *into* these hosts (only `ssh blaney`, which lands on
+          # remote-admin.nix's sshd). TCP forwarding stays: ssh -L for xrdp and VS Code
+          # Remote both need it.
+          AllowAgentForwarding = false;
+          # Post-quantum hybrid key exchange only (Dec 2026 audit). OpenSSH already prefers
+          # mlkem768x25519; this removes the classical fallback. sntrup761 is kept for
+          # clients that predate ML-KEM (OpenSSH 8.5-9.8, e.g. Windows' built-in ssh).
+          KexAlgorithms = [ "mlkem768x25519-sha256" "sntrup761x25519-sha512" "sntrup761x25519-sha512@openssh.com" ];
           # Keepalive settings to prevent idle connections from being dropped by firewalls/NAT
           ClientAliveInterval = 60;
           ClientAliveCountMax = 3;
