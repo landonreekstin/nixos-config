@@ -57,6 +57,9 @@ in
           allowedIPs = [ "192.168.100.76/32" "10.10.0.0/24" ];
           endpoint = "192.168.1.189:51822";
           persistentKeepalive = 25;
+          # Post-quantum layer. Generated on this host, never committed; optiplex-fw
+          # holds the same key for peer 10.10.0.11 (/etc/wireguard/psk-gaming-pc-wgnas).
+          presharedKeyFile = "/var/lib/wireguard/wg-nas.psk";
         };
       };
     };
