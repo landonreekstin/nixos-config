@@ -66,11 +66,20 @@ in
 
   };
 
+  # Security alerts (docs/security.md): SSH logins, new listening ports, pending reboots.
+  customConfig.services.securityMonitor = {
+    enable = true;
+    ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
+  };
+
   # sops secret for the wg-nas private key. Only declared when nasViaLanWg is on
   # so eval doesn't require the key to be present in gaming-pc.yaml pre-migration.
-  sops.secrets = lib.mkIf vars.nasViaLanWg {
-    wg-nas-private-key.sopsFile = ../../secrets/gaming-pc.yaml;
-  };
+  sops.secrets = lib.mkMerge [
+    { security-ntfy-topic.sopsFile = ../../secrets/gaming-pc.yaml; }
+    (lib.mkIf vars.nasViaLanWg {
+      wg-nas-private-key.sopsFile = ../../secrets/gaming-pc.yaml;
+    })
+  ];
 
   # Enable the Samba client-side name resolution daemon (nmbd).
   # This allows the PC to discover other Samba hosts (like optiplex-nas)

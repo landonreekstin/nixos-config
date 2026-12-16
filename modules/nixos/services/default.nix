@@ -12,5 +12,6 @@
     ./ios-device.nix
     ./remote-admin.nix
     ./net-watch.nix
+    ./security-monitor.nix
   ];
 }
