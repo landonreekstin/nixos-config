@@ -26,6 +26,13 @@
 
     services = {
       ssh.enable = true;
+      # Security alerts (docs/security.md). The topic file is placed by hand until the
+      # private-repo split (docs/runbooks/lando/03-private-config-repo.md) gives this
+      # host a sops entry for it.
+      securityMonitor = {
+        enable = true;
+        ntfyTopicFile = "/var/lib/security-monitor/ntfy-topic";
+      };
       vscodeServer.enable = true;
       autoUpdate.enable = true;
     };
