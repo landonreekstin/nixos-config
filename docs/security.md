@@ -1,3 +1,7 @@
+
+optiplex-fw sends the same kind of alerts to the same topic from root cron: SSH logins, **pf
+ruleset changed** (`doas security-watch ack` accepts it) and **OpenBSD patches waiting**. See
+`scripts/security-watch.sh` and the "Security Alerts" section of the private `openbsd-dotfiles` README.
 # Security monitoring
 
 `customConfig.services.securityMonitor` (`modules/nixos/services/security-monitor.nix`)
