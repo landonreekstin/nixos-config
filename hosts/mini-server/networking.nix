@@ -26,16 +26,17 @@
 
     services = {
       ssh.enable = true;
-      # Security alerts (docs/security.md). The topic file is placed by hand until the
-      # private-repo split (docs/runbooks/lando/03-private-config-repo.md) gives this
-      # host a sops entry for it.
+      # Security alerts (docs/security.md).
       securityMonitor = {
         enable = true;
-        ntfyTopicFile = "/var/lib/security-monitor/ntfy-topic";
+        ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
       };
       vscodeServer.enable = true;
       autoUpdate.enable = true;
     };
 
   };
+
+  # The security-alert topic (from defaultSopsFile, secrets/mini-server.yaml).
+  sops.secrets.security-ntfy-topic = { };
 }

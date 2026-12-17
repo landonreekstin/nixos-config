@@ -35,12 +35,10 @@
 
     services = {
       ssh.enable = true;
-      # Security alerts (docs/security.md). The topic file is placed by hand until the
-      # private-repo split (docs/runbooks/lando/03-private-config-repo.md) gives this
-      # host a sops entry for it.
+      # Security alerts (docs/security.md).
       securityMonitor = {
         enable = true;
-        ntfyTopicFile = "/var/lib/security-monitor/ntfy-topic";
+        ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
       };
       vscodeServer.enable = true;
       autoUpdate = {
@@ -70,4 +68,7 @@
   # Mullvad's fwmark policy routing makes a strict reverse-path check judge LAN/VPN
   # packets against the tunnel table and drop them; loose only requires *a* route back.
   networking.firewall.checkReversePath = "loose";
+
+  # The security-alert topic (from defaultSopsFile, secrets/optiplex-nas.yaml).
+  sops.secrets.security-ntfy-topic = { };
 }
