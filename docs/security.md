@@ -8,9 +8,7 @@ ruleset changed** (`doas security-watch ack` accepts it) and **OpenBSD patches w
 pushes short alerts to a secret ntfy.sh topic. It is separate from the flake-updater topic,
 so security alerts can have their own sound in the ntfy app. Alerts carry only the hostname
 and what changed. The topic name is the only secret: it lives in the host's sops file as
-`security-ntfy-topic` (gaming-pc), or, on hosts whose sops file can only be edited with
-lando's personal age key (optiplex-nas, mini-server), in a root-only
-`/var/lib/security-monitor/ntfy-topic` placed by hand until the private-repo split.
+`security-ntfy-topic`.
 
 | Alert | When | Priority |
 |---|---|---|
