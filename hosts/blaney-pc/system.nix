@@ -6,7 +6,7 @@
 
     user = {
       name = "insideabush";
-      email = "cblaney00@gmail.com";
+      email = "78162265+cblaney00@users.noreply.github.com"; # GitHub private address, keeps his Gmail off public commits
       updateCmdPermission = false;
     };
 
