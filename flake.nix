@@ -91,6 +91,25 @@
       # that is the primary machine for kernel development.
       referenceHostConfig = self.nixosConfigurations."gaming-pc".config;
 
+      # Offline single-host installer ISOs, one per host with a disko layout:
+      #   NIXPKGS_ALLOW_UNFREE=1 nix build --impure .#installer-<host>
+      # The host's whole closure is baked in, so the install needs no network. Lazy:
+      # nothing is evaluated unless one is built. See installer/offline.nix.
+      installerIsos = lib.mapAttrs' (host: targetSystem: lib.nameValuePair "installer-${host}"
+        (nixpkgs.lib.nixosSystem {
+          modules = [
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+            ./installer/base.nix
+            (import ./installer/offline.nix {
+              inherit host targetSystem;
+              hwConfig = ./hosts/${host}/hardware-configuration.nix;
+            })
+            { nixpkgs.hostPlatform = "x86_64-linux"; }
+          ];
+        }).config.system.build.isoImage)
+        (lib.filterAttrs (host: _: builtins.pathExists ./hosts/${host}/disko-config.nix)
+          self.nixosConfigurations);
+
       # Define specialArgs once to pass to all hosts
       specialArgs = { inherit inputs unstablePkgs; };
     in
@@ -236,65 +255,21 @@
         ];
       };
 
-      # Bootable installer ISO — flash to USB for zero-touch install target setup.
-      # SSH is pre-configured with lando's key so nixos-anywhere can connect immediately.
+      # Generic installer ISO: SSH as root with lando's key (for scripts/deploy-host.sh)
+      # plus the online `nixos-install-local` helper. For an offline single-host USB, build
+      # packages.x86_64-linux."installer-<host>" instead. See docs/installation.md.
       # Build: nix build .#nixosConfigurations.installer.config.system.build.isoImage
-      # Flash: sudo dd if=$(readlink -f result)/iso/*.iso of=/dev/sdX bs=4M status=progress conv=fsync
       installer = nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
         modules = [
           "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
-          {
-            services.openssh = {
-              enable = true;
-              settings.PermitRootLogin = "yes";
-            };
-            users.users.root = {
-              openssh.authorizedKeys.keyFiles = [ ./keys/lando.pub ];
-              # Fallback password for console access (not for SSH)
-              initialPassword = "nixos";
-            };
-            networking = {
-              useDHCP = lib.mkDefault true;
-              hostName = "nixos-installer";
-            };
-            documentation.enable = false;
-
-            # On-target bootstrap helper for installs without LAN access to gaming-pc.
-            # Usage: sudo nixos-install-local <hostname> <username>
-            environment.systemPackages = [
-              (nixpkgs.legacyPackages.x86_64-linux.writeShellScriptBin "nixos-install-local" ''
-                set -euo pipefail
-                HOSTNAME="''${1:?Usage: nixos-install-local <hostname> <username>}"
-                USERNAME="''${2:?Usage: nixos-install-local <hostname> <username>}"
-                REPO="https://github.com/landonreekstin/nixos-config.git"
-                echo "Cloning nixos-config from GitHub..."
-                git clone "$REPO" /tmp/nixos-config
-                cd /tmp/nixos-config
-                sudo ./scripts/install-new-host.sh "$HOSTNAME" "$USERNAME"
-              '')
-            ];
-
-            environment.etc."issue.nixos-installer".text = ''
-
-              ╔══════════════════════════════════════════════════════╗
-              ║           NixOS Installer — landonreekstin           ║
-              ╠══════════════════════════════════════════════════════╣
-              ║  OPTION A — Admin machine on same LAN (gaming-pc):   ║
-              ║    ./scripts/deploy-host.sh <hostname> <ip>          ║
-              ║                                                       ║
-              ║  OPTION B — No LAN / off-site install:               ║
-              ║    sudo nixos-install-local <hostname> <username>     ║
-              ╚══════════════════════════════════════════════════════╝
-
-            '';
-          }
+          ./installer/base.nix
+          { nixpkgs.hostPlatform = "x86_64-linux"; }
         ];
       };
     };
 
     # Custom packages not in nixpkgs
-    packages.x86_64-linux = {
+    packages.x86_64-linux = installerIsos // {
       worldmonitor = pkgs.callPackage ./pkgs/worldmonitor { };
       spotatui = pkgs.callPackage ./pkgs/spotatui { };
       tuisic = pkgs.callPackage ./pkgs/tuisic { };
