@@ -34,6 +34,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/comfyui.md](docs/comfyui.md) | ComfyUI on gaming-pc: who can reach it, where models go (never in Nix/git), or bumping its container image |
 | [docs/local-llm.md](docs/local-llm.md) | the offline local LLM on gaming-pc (Ollama, Open WebUI, opencode): `llm-pull`, what fits in VRAM, who can reach it |
 | [docs/simplex.md](docs/simplex.md) | SimpleX Chat on gaming-pc / blaney-pc: its data on `private-local`, and why it won't open while that is locked |
+| [docs/security.md](docs/security.md) | the security alerts on ntfy (SSH logins, new listening ports, reboot needed): what one means, `security-ack`, enabling `securityMonitor` on a host |
 | [docs/forgejo.md](docs/forgejo.md) | our own git server on mini-server (Forgejo, `http://192.168.1.76:3000`): accounts, `tea`, branch protection, moving a repo off GitHub |
 | [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
 
