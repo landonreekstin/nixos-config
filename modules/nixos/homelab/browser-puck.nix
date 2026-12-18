@@ -20,6 +20,9 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Players reach it through optiplex-fw (pf decides who); this opens it on the host firewall.
+    networking.firewall.allowedTCPPorts = [ cfg.port ];
+
     systemd.services.browser-puck = {
       description = "browser-puck game server";
       after = [ "network.target" ];
