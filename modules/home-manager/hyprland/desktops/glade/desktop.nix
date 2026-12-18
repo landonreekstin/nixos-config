@@ -304,6 +304,9 @@ in
           # The terminal's own default (640x400) is cramped for the Claude sessions he
           # spends his time in.
           "size 1100 700, match:class ^(kitty)$"
+          # Gwenview (the picture viewer) opened half above the top of the screen, out of
+          # reach of the mouse (2026-12-18): put it in the middle of the screen it opens on.
+          "center true, match:class ^(org.kde.gwenview)$"
           # Steam's drop-down menus are untitled windows: keep them from fighting the main
           # window for focus, which flickered them and threw the pointer around.
           "stay_focused true, match:class ^(steam)$, match:title ^()$"
