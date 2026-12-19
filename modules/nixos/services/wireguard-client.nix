@@ -62,6 +62,17 @@ in
         default = 25;
         description = "Keepalive interval in seconds (0 to disable).";
       };
+      presharedKeyFile = mkOption {
+        type = with types; nullOr str;
+        default = null;
+        description = ''
+          File holding a WireGuard preshared key for this peer (`wg genpsk`). The PSK is
+          mixed into the handshake as a symmetric layer, so the tunnel stays confidential
+          even against a future quantum attack on Curve25519. Keep it OUT of sops in this
+          public repo (that ciphertext is only X25519-protected): generate it on the host
+          as root, mode 0400, and give the firewall the same key.
+        '';
+      };
     };
   };
 
@@ -71,12 +82,14 @@ in
       dns = cfg.dns;
       privateKeyFile = cfg.privateKeyFile;
       peers = [
-        {
+        ({
           publicKey = cfg.peer.publicKey;
           allowedIPs = cfg.peer.allowedIPs;
           endpoint = cfg.peer.endpoint;
           persistentKeepalive = cfg.peer.persistentKeepalive;
-        }
+        } // lib.optionalAttrs (cfg.peer.presharedKeyFile != null) {
+          presharedKeyFile = cfg.peer.presharedKeyFile;
+        })
       ];
     };
 

@@ -245,3 +245,41 @@ Drop a `chrome/<name>.nix` returning a CSS string, then add `<name>` to the
 `chromeTheme` enum in `mkBrowserOptions`. Prefer importing an existing palette
 (`century-series.nix` reads `hyprland/desktops/century-series/colors.nix`) over restating
 hex values.
+
+## Bitwarden as the password manager (gaming-pc)
+
+The goal is Android-style autofill from the self-hosted vault (`https://vaultwarden.lan`).
+Linux has no OS autofill service, so it is built from three pieces:
+
+| Piece | Where | What it does |
+|---|---|---|
+| Extension, Firefox | `personal.nix` `extensions` + `privacy.rememberPasswords = false` in `hosts/gaming-pc/home.nix` | Bitwarden is the only thing offering to save or fill logins |
+| Extension, Chromium + Brave | `environment.etc."{chromium,brave}/policies/managed/bitwarden.json"` in `hosts/gaming-pc/apps.nix` | Brave: force-installs the extension. Both: turn off `PasswordManagerEnabled` and autofill. Check it in `chrome://policy` |
+| Desktop app | `passwordManager` role (Super+P), autostarted for Hyprland in `hosts/gaming-pc/desktop.nix` | The app links itself to the extensions on every start, so one unlock (with system auth) unlocks them all |
+| Apps that aren't browsers | `programs.rbw` + `rofi-rbw` + `wtype` in `hosts/gaming-pc/home.nix`, **Super+Shift+P** | Searches the vault and types the username, password or TOTP into the focused window |
+
+Gotchas:
+
+- **The native-messaging manifests are left to the app**, not home-manager. Since 2026.x
+  browser integration is always on (the "Allow browser integration" toggle is gone). At every
+  start the app copies `desktop_proxy` to `.bitwarden_desktop_proxy` and writes `com.8bit.bitwarden.json` into
+  `~/.mozilla/native-messaging-hosts`, `~/.config/chromium/NativeMessagingHosts` and
+  Brave's equivalent, and rewrites them at startup. That keeps the `/nix/store` path of
+  `desktop_proxy` current after updates. A home-manager-owned file would fight that write.
+- **Unlock with system authentication needs the polkit action in the system profile.**
+  The role installs the package per user, so `apps.nix` also adds it to
+  `environment.systemPackages`. Without it the app tries to pkexec a policy into
+  `/usr/share`, which fails on NixOS.
+- **ungoogled-chromium cannot force-install from the Web Store**, because it blocks Web Store
+  downloads. So its policy only turns the built-in manager off, and `browserAlt` runs it with
+  `--extension-mime-request-handling=always-prompt-for-install`. Bitwarden and
+  [Chromium Web Store](https://github.com/NeverDecaf/chromium-web-store) (which keeps
+  extensions updated) were installed by hand from their `.crx` links. Brave is unaffected.
+- **rbw is a separate client** with its own unlock (pinentry-qt, 1-hour lock). It does not
+  share the desktop app's unlock. It trusts vaultwarden.lan through
+  `homelab.localCA.trustCA`.
+- One-time UI steps in the desktop app: **Unlock with system authentication** and
+  **Keep Bitwarden running in the background** (close to tray). Leave **Start automatically on
+  login** off: the Hyprland autostart already launches it, and the app's own entry lands in the
+  shared `~/.config/autostart`, so it would start under XFCE too. Then, in each
+  extension, turn on unlock with biometrics/system auth.

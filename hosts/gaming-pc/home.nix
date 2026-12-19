@@ -109,6 +109,10 @@
       # Substitute the two tokened bookmark URLs from the sops secrets declared
       # in apps.nix.
       personal.bookmarks.secrets.enable = true;
+
+      # Bitwarden is the password manager here (the extension comes from the
+      # personal preset), so Firefox must not offer to save or fill logins too.
+      privacy.rememberPasswords = false;
     };
   };
 
@@ -153,6 +157,27 @@
         terminal = false;
         categories = [ "AudioVideo" "Video" ];
       };
+
+      # Super+Shift+P: Android-style autofill for apps that aren't browsers. Linux has no
+      # OS autofill service, so rofi-rbw searches the Bitwarden vault (via rbw, the
+      # unofficial CLI) and types the username/password/TOTP into the focused window
+      # with wtype. Super+P still opens the desktop app. See docs/browsers.md.
+      programs.rbw = {
+        enable = true;
+        settings = {
+          email = "landonreekstin@gmail.com";
+          base_url = "https://vaultwarden.lan";   # trusted via homelab.localCA.trustCA
+          lock_timeout = 3600;
+          pinentry = pkgs.pinentry-qt;
+        };
+      };
+      home.packages = [ pkgs.rofi-rbw pkgs.wtype ];
+      xdg.configFile."rofi-rbw.rc".text = ''
+        action = type
+        typer = wtype
+        clipboarder = wl-copy
+      '';
+      wayland.windowManager.hyprland.settings.bind = [ "SUPER SHIFT, P, exec, rofi-rbw" ];
 
       # Discord's and Vesktop's voice keybinds. On Wayland both register them through
       # the GlobalShortcuts portal, and xdg-desktop-portal-hyprland has no approval
