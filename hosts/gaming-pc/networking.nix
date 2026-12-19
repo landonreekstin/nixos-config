@@ -31,7 +31,10 @@ in
 
       # AirPlay mirroring receiver (uxplay). Used to view an iPhone screen on the
       # desktop; pulls in a publishing avahi daemon so iOS can discover the host.
-      airplayReceiver.enable = true;
+      airplayReceiver = {
+        enable = true;
+        interfaces = [ "enp8s0" ];   # LAN only, never wg-nas (security audit L2)
+      };
 
       # USB iPhone access: usbmuxd + the `iphone` command, which is the Linux
       # stand-in for iTunes' "Device -> Apps -> File Sharing" pane (pick an app,
