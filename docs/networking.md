@@ -328,6 +328,15 @@ lando's Android has two WireGuard tunnels, so everyday use never touches the pri
 | everyday | 10.10.0.3 | `0.0.0.0/0` | everything **except** the private share and ComfyUI |
 | private | 10.10.0.18 | `192.168.100.76/32, 10.10.0.11/32` | **only** `smb://192.168.100.76:4445/private` and `http://10.10.0.11:8188` (8189 for `comfy-maintenance`) |
 
+Both tunnels use a **post-quantum preshared key** (`/etc/wireguard/psk-lando-phone` and
+`psk-lando-phone-private` on optiplex-fw, referenced from `/etc/hostname.wg0`); the everyday
+tunnel was re-keyed on 2026-12-18 and now also sends IPv6 into the tunnel (`::/0`, so it
+cannot leak around it) and uses the NAS (`192.168.100.76`) for DNS. Each tunnel has an away
+and a home-LAN variant (see [Hairpin NAT Limitation](#hairpin-nat-limitation)); all four
+client configs are `~/openbsd-dotfiles/wireguard-clients/lando-phone*-client.conf` on the
+firewall (gitignored). To re-import one, show it as a QR code from gaming-pc:
+`ssh lando@192.168.1.189 cat openbsd-dotfiles/wireguard-clients/<file> | nix run nixpkgs#qrencode -- -t ansiutf8`.
+
 Android runs one tunnel at a time: switch to *private* for the share or ComfyUI. gaming-pc
 itself (10.10.0.2/.11) is untouched and still reaches everything. ComfyUI is enforced
 twice (pf, plus gaming-pc's `allowedSources`); the private share once (pf; the NAS runs
