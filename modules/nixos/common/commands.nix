@@ -126,10 +126,26 @@ let
     # entries in root's ~/.gitconfig were silently doing for the main checkout — but the
     # trailing-glob form that plain git accepts is IGNORED by nix's libgit2, so it cannot
     # cover a directory of worktrees. Hence this rather than a config entry.
+    #
+    # On a host whose secrets live in the private repo (customConfig.private.checkout), the
+    # flake's `private` input (a public stub) is swapped for that checkout. Without the
+    # checkout this REFUSES: a stub build has placeholder values and no secrets, and
+    # activating it would break the host. modules/nixos/common/private.nix explains it.
+    PRIVATE_CHECKOUT="${toString cfg.private.checkout}"
     wt_sudo_rebuild() {
       local dir="$1"; shift
+      local private=()
+      if [ -n "$PRIVATE_CHECKOUT" ]; then
+        if [ ! -e "$PRIVATE_CHECKOUT/.git" ]; then
+          echo "REFUSED: this host's private config is missing: $PRIVATE_CHECKOUT" >&2
+          echo "  Clone it first: git clone http://192.168.1.76:3000/lando/nixos-private.git $PRIVATE_CHECKOUT" >&2
+          echo "  (on the server LAN, optiplex-nas/mini-server: http://192.168.100.103:3000/lando/nixos-private.git)" >&2
+          return 1
+        fi
+        private=(--override-input private "git+file://$PRIVATE_CHECKOUT")
+      fi
       sudo env SUDO_UID="$(stat -c %u "$dir")" SUDO_GID="$(stat -c %g "$dir")" \
-        nixos-rebuild "$@"
+        nixos-rebuild "$@" "''${private[@]}"
     }
 
     # Serialise activations: two nixos-rebuild switches at once genuinely race, and
@@ -441,6 +457,18 @@ in
 
       echo "Fetching latest changes from remote repository..."
       git fetch
+
+      ${lib.optionalString (cfg.private.checkout != null) ''
+        # The private config repo (modules/nixos/common/private.nix) moves with this one.
+        PRIVATE_CHECKOUT="${cfg.private.checkout}"
+        if [ -d "$PRIVATE_CHECKOUT/.git" ]; then
+          echo "Pulling the private config repo ($PRIVATE_CHECKOUT)..."
+          git -C "$PRIVATE_CHECKOUT" pull --ff-only \
+            || echo "WARNING: could not update $PRIVATE_CHECKOUT (offline, or local changes?)"
+        else
+          echo "WARNING: private config repo missing at $PRIVATE_CHECKOUT; 'rebuild' will refuse."
+        fi
+      ''}
 
       ${lib.optionalString (userName == "lando") ''
         # Shout about weekly update PRs the NAS updater (or anyone) has blocked: a

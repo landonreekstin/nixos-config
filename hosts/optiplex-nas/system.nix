@@ -3,6 +3,9 @@
 
 {
   customConfig = {
+    # Secrets and network values: lando/nixos-private (modules/nixos/common/private.nix).
+    private.checkout = "/home/lando/nixos-private";
+
 
     user = {
       # This will be created during your installation.

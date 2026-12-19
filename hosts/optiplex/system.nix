@@ -3,6 +3,10 @@
 
 {
   customConfig = {
+    # Secrets and network values: lando/nixos-private (modules/nixos/common/private.nix).
+    private.checkout = "/home/lando/nixos-private";
+    private.forgejoToken = false; # not set up yet: create one before relying on `update` here
+
 
     user = {
       name = "lando"; # Your username for the Optiplex

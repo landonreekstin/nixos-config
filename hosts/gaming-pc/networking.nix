@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/gaming-pc/networking.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 let
   vars = import ./vars.nix;
@@ -64,7 +64,7 @@ in
   # sops secret for the wg-nas private key. Only declared when nasViaLanWg is on
   # so eval doesn't require the key to be present in gaming-pc.yaml pre-migration.
   sops.secrets = lib.mkIf vars.nasViaLanWg {
-    wg-nas-private-key.sopsFile = ../../secrets/gaming-pc.yaml;
+    wg-nas-private-key.sopsFile = private.secret "gaming-pc";
   };
 
   # Enable the Samba client-side name resolution daemon (nmbd).
@@ -132,7 +132,7 @@ in
           # Route to server subnet (192.168.100.x) via OpenBSD firewall
           ${pkgs.iproute2}/bin/ip route add 192.168.100.0/24 via 192.168.1.189 dev enp8s0 || true
           # Route for Astroneer public IP hairpin NAT
-          ${pkgs.iproute2}/bin/ip route add 68.184.198.204/32 via 192.168.1.189 dev enp8s0 || true
+          ${pkgs.iproute2}/bin/ip route add ${private.values.wanIp}/32 via 192.168.1.189 dev enp8s0 || true
         fi
       '';
       type = "basic";

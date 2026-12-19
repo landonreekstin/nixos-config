@@ -17,6 +17,9 @@ jobs:
       - name: Install Nix
         uses: cachix/install-nix-action@v30
         with:
+          # Pinned to the hosts' Nix. The action's default (2.24) can't lock the relative
+          # `path:./private-stub` input ("lock file contains unlocked input"); 2.26+ can.
+          install_url: https://releases.nixos.org/nix/nix-2.34.9/install
           extra_nix_config: |
             experimental-features = nix-command flakes
             accept-flake-config = true

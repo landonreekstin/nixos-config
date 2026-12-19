@@ -1,43 +1,50 @@
-# Split private config into a self-hosted repo, with post-quantum sops
+# Finish the post-quantum sops move: blaney-pc
 
-**Run on:** gaming-pc (needs SSH to mini-server and sudo on each host for the key step).
+**Run on:** gaming-pc, after blaney-pc has auto-updated past the PR that added the private
+repo (2026-12-19). Needs `ssh blaney`, `fw-ops` (grant-claude) and lando's admin keys.
 
-**What's wanted:** this repo stays **public** (it matters for lando's resume), but the parts
-that are better private move to a second repo hosted on our Forgejo on mini-server (the
-same way prin-rpg is hosted, see [docs/forgejo.md](../../forgejo.md)). The public flake
-imports it as an input. In the same session the secrets move to post-quantum encryption
-and get rotated, so the work is done once. Decided 2026-12-16 during the security audit.
+**Where things stand.** The private-repo split is done: lando's hosts' secrets, the WAN IP
+and the full network doc live in `lando/nixos-private` on Forgejo (see
+[private-stub/README.md](../../../private-stub/README.md) and
+[docs/forgejo.md](../../forgejo.md#the-private-config-repo-landonixos-private)). gaming-pc,
+optiplex-nas, mini-server and asus-laptop decrypt with post-quantum identities only, and
+their exposed secrets were rotated on 2026-12-19. atl-mini-pc has no secrets yet; its
+bootstrap in [docs/hosts/atl-mini-pc.md](../../hosts/atl-mini-pc.md) is already PQ-only.
+
+**blaney-pc is the one left.** Its `secrets/blaney-pc*.yaml` stay in this **public** repo,
+still encrypted to X25519 keys (its SSH host key and lando's old admin key), and
+`hosts/blaney-pc/system.nix` sets `customConfig.sops.legacySshKey = true` to keep them
+readable. Its WireGuard key, admin password hash and Forgejo token were in public history
+and are not rotated yet. Its WireGuard endpoint already comes from the `wg-endpoint` secret.
 
 **Do this:**
 
-1. **Inventory.** List what should leave the public repo: network topology and addressing
-   detail (public IP, firewall rules, port forwards, the VPN peer table with people's
-   names), host-specific values that identify people or places, and `secrets/*.yaml`.
-   Show lando the list and agree it before moving anything.
-2. **Private repo.** Create it on Forgejo, add it as a flake input
-   (`git+http://192.168.1.76:3000/...` or the `.lan` name, with a token for CI and the NAS
-   flake-updater). Decide how blaney-pc and CI evaluate without it: a stub input or
-   `lib.mkIf (private != null)`, so the public repo still evaluates for anyone cloning it.
-   That matters for the resume.
-3. **Post-quantum sops.** Tested working 2026-12-16: sops 3.13 + age 1.3
-   (`age-keygen -pq` gives `age1pq1…` recipients), and sops-nix already vendors
-   `filippo.io/age v1.3.1`. Per host: generate a PQ identity as root at
-   `/var/lib/sops-nix/key.txt` (mode 0400), switch `modules/nixos/sops.nix` from
-   `age.sshKeyPaths` to `age.keyFile`, and put the `age1pq1…` recipients in `.sops.yaml`
-   (lando's admin key too). Remove the old X25519/SSH recipients; while any remain, the files
-   are no more quantum-safe than before. Back up each host identity somewhere offline
-   (the NAS private share).
-4. **Rotate.** The old ciphertext stays in public git history, so re-encrypting doesn't
-   protect those values. Rotate: WireGuard private keys (gaming-pc wg-nas, blaney-pc,
-   atl-mini-pc, plus the matching peers on optiplex-fw), tokens (Forgejo, game-control,
-   browser dashboard), the SMB password, the Vaultwarden admin token and user password hashes.
-5. Rebuild and verify each host (sops-install-secrets succeeds, services that read secrets
-   come up), then remove the moved files from the public repo. Do **not** rewrite public
-   history unless lando asks; rotation is what actually protects the old values.
+1. **Get its PQ key.** Any activation since the PR generates it:
+   `ssh blaney cat /var/lib/sops-nix/key.pub` (must start `age1pq1`).
+2. **Recipients.** In this repo's `.sops.yaml`, set `&blaney-pc` to that key and `&lando` to
+   lando's PQ admin key (the same `&lando` as in `~/nixos-private/.sops.yaml`). Drop the
+   TRANSITION comment. `sops updatekeys -y` every `secrets/blaney-pc*.yaml`, then check
+   `grep -c 'recipient: age1[^p]' secrets/*.yaml` is 0 everywhere.
+3. **Rotate, writing straight into sops (no plaintext in chat):**
+   - **WireGuard:** `wg genkey` into `blaney-pc.yaml`'s key; on optiplex-fw replace peer
+     10.10.0.5's public key (`sG7A…`) in the live `wg0` **and** `/etc/hostname.wg0`, and the
+     copy in `~/openbsd-dotfiles`. Swap the fw side only once blaney-pc runs the new key,
+     or his VPN drops until it does.
+   - **Admin password hash** (`blaney-pc-admin.yaml`): lando picks it via a hidden-input
+     helper (mkpasswd yescrypt → `sops set --value-stdin`), like `~/rotate-input.sh`.
+   - **Forgejo token** (`blaney-pc-forgejo.yaml`): new one with
+     `forgejo-admin user generate-access-token --username insideabush --scopes write:repository --raw`
+     piped into sops, then delete token id 3 (`blaney-pc`) via the recipe in
+     [docs/forgejo.md](../../forgejo.md#revoking-a-token).
+4. Delete `sops.legacySshKey = true` from `hosts/blaney-pc/system.nix`. With that gone,
+   no host uses `sshKeyPaths`.
+5. PR to `main` (auto-update test on blaney-pc; never merge from his machine). After it
+   lands and blaney-pc has updated: `ssh blaney` confirms `/run/secrets` is populated and
+   `wg show` handshakes, then swap the fw peer (step 3).
 
-**Done when:** the public repo evaluates cleanly without the private input, every host
-decrypts with a PQ identity, `.sops.yaml` has no non-PQ age recipients, the listed secrets
-are rotated, and this runbook is deleted.
+**Done when:** `.sops.yaml` has no non-PQ recipients, blaney-pc decrypts with its PQ key
+alone, its three secrets are rotated, and this runbook is deleted.
 
-**Not part of this:** the rest of the Dec 2026 security audit (firewall, server hardening,
-monitoring), which runs in its own sessions.
+**Also open, not blocking:** asus-laptop's WireGuard client (`hosts/asus-laptop/networking.nix`)
+was never a firewall peer and claims 10.10.0.3, the phone's address. Its key was rotated
+anyway; giving it a real peer is separate work.

@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/services/wireguard-client.nix
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 with lib;
 
@@ -54,8 +54,19 @@ in
         description = "IP ranges to route through the tunnel.";
       };
       endpoint = mkOption {
-        type = types.str;
-        description = "The server endpoint as host:port.";
+        type = types.nullOr types.str;
+        default = null;
+        description = "The server endpoint as host:port. Leave null to use endpointFile.";
+      };
+      endpointFile = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/run/secrets/wg-endpoint";
+        description = ''
+          File holding the endpoint (host:port), set on the peer when the tunnel comes up.
+          For hosts that keep the home address in their own sops file instead of this public
+          repo or the private one.
+        '';
       };
       persistentKeepalive = mkOption {
         type = types.int;
@@ -66,6 +77,11 @@ in
   };
 
   config = mkIf cfg.enable {
+    assertions = [ {
+      assertion = (cfg.peer.endpoint == null) != (cfg.peer.endpointFile == null);
+      message = "wireguard.client: set exactly one of peer.endpoint and peer.endpointFile.";
+    } ];
+
     networking.wg-quick.interfaces.${cfg.interfaceName} = {
       address = [ cfg.address ];
       dns = cfg.dns;
@@ -78,6 +94,8 @@ in
           persistentKeepalive = cfg.peer.persistentKeepalive;
         }
       ];
+      postUp = optional (cfg.peer.endpointFile != null)
+        "${pkgs.wireguard-tools}/bin/wg set ${cfg.interfaceName} peer ${cfg.peer.publicKey} endpoint \"$(cat ${cfg.peer.endpointFile})\"";
     };
 
     systemd.services."wg-quick-${cfg.interfaceName}" = mkIf (!cfg.autoStart) {
