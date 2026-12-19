@@ -39,6 +39,8 @@
       securityMonitor = {
         enable = true;
         ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
+        # The private-drive LUKS key + header, the cache signing key, media-linker env.
+        fileDrift.extraFixedPaths = [ "/root/secrets/*" ];
       };
       # Claude's time-limited root access (docs/security.md); gaming-pc reaches the NAS over its wg-nas tunnel.
       claudeAccess = {
