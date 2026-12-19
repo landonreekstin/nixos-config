@@ -139,6 +139,7 @@ let
         if [ ! -e "$PRIVATE_CHECKOUT/.git" ]; then
           echo "REFUSED: this host's private config is missing: $PRIVATE_CHECKOUT" >&2
           echo "  Clone it first: git clone http://192.168.1.76:3000/lando/nixos-private.git $PRIVATE_CHECKOUT" >&2
+          echo "  (on the server LAN, optiplex-nas/mini-server: http://192.168.100.103:3000/lando/nixos-private.git)" >&2
           return 1
         fi
         private=(--override-input private "git+file://$PRIVATE_CHECKOUT")

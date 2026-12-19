@@ -182,7 +182,7 @@ Three packages in [`pkgs/`](pkgs/), each built from source as a proper Nix deriv
 | `asus-m15` | ROG M15 laptop |
 | `optiplex` | Secondary desktop — Windows 7 themed KDE |
 | `optiplex-nas` | Headless homelab server (192.168.1.76) |
-| `atl-mini-pc` | Atlanta mini PC |
+| `atl-mini-pc` | Off-site family mini PC |
 | `blaney-pc` | Friend's machine — learning NixOS |
 | `justus-pc` | Friend's machine |
 | `mini-server` | BeeLink AZW mini PC — GNOME + game server (Astroneer) |

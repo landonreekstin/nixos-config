@@ -18,7 +18,7 @@ in
       description = "Path to file containing the restic repository password.";
     };
 
-    # Second copy, OFFSITE: mom's atl-mini-pc, over the homelab VPN, into a rest-server in
+    # Second copy, OFFSITE: atl-mini-pc, over the homelab VPN, into a rest-server in
     # append-only mode (Homelab 2.0 doc, Stage 0: "small restic backup of irreplaceable
     # files to atl-mini-pc"). Same paths as the NAS job above.
     offsite = {

@@ -211,7 +211,7 @@
         ];
       };
 
-      # Configuration for Atlanta Mini PC
+      # Configuration for the off-site family mini PC
       atl-mini-pc = nixpkgs.lib.nixosSystem {
          specialArgs = specialArgs;
          modules = [
