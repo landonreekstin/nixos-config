@@ -281,6 +281,12 @@ in
         the Lynis hardening index. Keeps a ~450 MB NVD cache in /var/lib/security-monitor.
       '';
     };
+    notifyCommand = mkOption {
+      type = types.str;
+      readOnly = true;
+      default = "${notify}/bin/security-notify";
+      description = "`security-notify <priority> <title> <body>`, for other modules that alert on the same topic.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
