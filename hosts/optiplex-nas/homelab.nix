@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/optiplex-nas/homelab.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 {
   customConfig.homelab = {
@@ -117,15 +117,9 @@
 
     mediaLinker = {
       enable = true;
-      mediaUsers = [
-        # Look up Jellyseerr user IDs at http://192.168.1.76:5055/users
-        # and replace the placeholder IDs below.
-        { name = "chris"; jellyseerrId = 3; }
-        { name = "blaney"; jellyseerrId = 5; }
-        { name = "em"; jellyseerrId = 6; }
-        { name = "russell"; jellyseerrId = 8; }
-        { name = "cmoore"; jellyseerrId = 7; }
-      ];
+      # Who gets a per-user media folder: their names and Jellyseerr IDs
+      # (http://192.168.1.76:5055/users) are in the private repo's values.nix.
+      mediaUsers = private.values.mediaUsers;
     };
 
     # Encrypted USB backup of /mnt/private.

@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/game-control.nix
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, private, ... }:
 
 let
   cfg = config.customConfig.homelab.gameControl;
@@ -177,7 +177,7 @@ in
 
   config = lib.mkIf cfg.enable {
     sops.secrets."game-control-token" = {
-      sopsFile = ../../../secrets/mini-server.yaml;
+      sopsFile = private.secret "mini-server";
     };
 
     users.users.game-control = { isSystemUser = true; group = "game-control"; };

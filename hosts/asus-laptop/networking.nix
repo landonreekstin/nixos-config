@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/asus-laptop/networking.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 {
   customConfig.services = {
@@ -14,7 +14,7 @@
       peer = {
         publicKey = "Z1ZtZiXE59cBZvmjkvcWr5nlEtmHVJJ16P0pb4QtFiY=";
         allowedIPs = [ "0.0.0.0/0" ];
-        endpoint = "68.184.198.204:51822";
+        endpoint = private.values.wgEndpoint;
         persistentKeepalive = 25;
       };
     };

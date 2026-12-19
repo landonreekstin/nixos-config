@@ -18,6 +18,7 @@
     ./blaney-commands.nix
     ./lando-commands.nix
     ./auto-update.nix
+    ./private.nix
     ./home-manager.nix
   ];
 }

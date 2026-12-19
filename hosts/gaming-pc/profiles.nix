@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/gaming-pc/profiles.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 {
   customConfig.profiles = {
@@ -43,7 +43,7 @@
   # This host's Forgejo access token, for the `homelab` git credential helper
   # (gamedev.forgejo.tokenFile above, docs/forgejo.md).
   sops.secrets.forgejo-token = {
-    sopsFile = ../../secrets/gaming-pc.yaml;
+    sopsFile = private.secret "gaming-pc";
     owner = config.customConfig.user.name;
   };
 }
