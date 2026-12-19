@@ -14,5 +14,6 @@
     ./net-watch.nix
     ./security-monitor.nix
     ./claude-access.nix
+    ./forgejo-client.nix
   ];
 }

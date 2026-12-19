@@ -261,16 +261,6 @@ let
       credentialHelper = if onForgejo then "homelab" else "!gh auth git-credential";
     }) cfg.sharedProjects;
 
-  # `credential.helper = homelab` runs this. It only answers git's `get`, with this host's
-  # Forgejo user and the token from `forgejo.tokenFile` (a sops secret the user can read).
-  # A stable name on PATH, so clones never hold a store path that a rebuild moves.
-  homelabCredential = pkgs.writeShellScriptBin "git-credential-homelab" ''
-    [ "''${1:-}" = get ] || exit 0
-    [ -r ${lib.escapeShellArg (toString fjCfg.tokenFile)} ] || exit 0
-    printf 'username=%s\npassword=%s\n' ${lib.escapeShellArg fjCfg.user} \
-      "$(cat ${lib.escapeShellArg (toString fjCfg.tokenFile)})"
-  '';
-
   # git hooks that refuse a commit on, or a push to, `main`. Only Blaney's clones get them
   # (vibe points core.hooksPath here on every open): his changes go through a PR that lando
   # merges. A private repo on a free GitHub plan has no server-side branch rules, so this
@@ -571,8 +561,12 @@ in
       pkgs.libresprite
       blenderEnv            # Blender, with the MCP add-on available (not enabled)
       blenderLive           # Blender with the MCP bridge running, to watch a session
-    ] ++ lib.optional cfg.workspace.enable gd
-      ++ lib.optional (fjCfg.tokenFile != null) homelabCredential;
+    ] ++ lib.optional cfg.workspace.enable gd;
+
+    # `credential.helper = homelab` (modules/nixos/services/forgejo-client.nix).
+    customConfig.services.forgejoClient = lib.mkIf (fjCfg.tokenFile != null) {
+      inherit (fjCfg) url user tokenFile;
+    };
 
     customConfig.profiles.development.gamedev.devShell = pkgs.mkShell {
       name = "gamedev";
