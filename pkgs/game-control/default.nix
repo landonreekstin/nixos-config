@@ -7,6 +7,6 @@
 fetchFromGitHub {
   owner = "landonreekstin";
   repo = "game-control";
-  rev = "dedcf2f7189c7ef9cb6aba05062b99abaa616b70";
-  hash = "sha256-QFhQkZptrnWF+Th4CxSGmsfjXtRv5UcqsBfJILgeoYs=";
+  rev = "916654db23b1f826a2bbbedff0d6bab774017e31";
+  hash = "sha256-tses9s3zwtGGtnquw0OB8z1mfJG9XddwEAIBWJE0LMg=";
 }

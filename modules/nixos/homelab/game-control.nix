@@ -12,6 +12,44 @@ let
 
   appSrc = pkgs.callPackage ../../../pkgs/game-control { };
 
+  # The servers the dashboard may touch. Keep in step with SERVERS in the app and
+  # check_server below.
+  rconContainers = [ "minecraft-survival" "minecraft-minigames" ];
+  bedrockContainers = [ "minecraft-bedrock" "minecraft-bedrock-landon" "minecraft-bedrock-venator" ];
+  containers = [ "astroneer-server" ] ++ rconContainers ++ bedrockContainers;
+  units = map (c: "docker-${c}") containers ++ [ "prin-rpg" ];
+
+  astroneerIni = "/var/lib/game-servers/astroneer/Astro/Saved/Config/WindowsServer/AstroServerSettings.ini";
+
+  # The dashboard runs as its own user and reaches root only through this, via sudo.
+  # It accepts exactly the argv the app builds (status, list, save-all/stop, and
+  # start/stop/is-active of a known unit) and refuses everything else, so a bug or
+  # a leaked token can start or stop a game server but not run code as root.
+  helper = pkgs.writeShellScript "game-control-helper" ''
+    set -eu
+    oneof() { local x="$1"; shift; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
+    deny() { echo "game-control-helper: refused" >&2; exit 64; }
+    containers=(${lib.escapeShellArgs containers})
+    rcon=(${lib.escapeShellArgs rconContainers})
+    bedrock=(${lib.escapeShellArgs bedrockContainers})
+    units=(${lib.escapeShellArgs units})
+
+    [ $# -ge 3 ] || deny
+    case "$1" in
+      docker)
+        [ $# -eq 5 ] || deny
+        if [ "$2" = inspect ] && [ "$3" = --format ] && [ "$4" = '{{.State.Status}}' ] && oneof "$5" "''${containers[@]}"; then :
+        elif [ "$2" = exec ] && oneof "$3" "''${rcon[@]}" && [ "$4" = rcon-cli ] && oneof "$5" list save-all stop; then :
+        elif [ "$2" = exec ] && oneof "$3" "''${bedrock[@]}" && [ "$4" = send-command ] && [ "$5" = list ]; then :
+        else deny; fi
+        shift; exec ${pkgs.docker_29}/bin/docker "$@" ;;
+      systemctl)
+        [ $# -eq 3 ] && oneof "$2" start stop is-active && oneof "$3" "''${units[@]}" || deny
+        shift; exec ${pkgs.systemd}/bin/systemctl "$@" ;;
+      *) deny ;;
+    esac
+  '';
+
   watchdogScript = pkgs.writeShellScript "game-watchdog" ''
     set -euo pipefail
 
@@ -142,9 +180,18 @@ in
       sopsFile = ../../../secrets/mini-server.yaml;
     };
 
-    systemd.tmpfiles.rules = [
-      "d ${cfg.stateDir} 0755 root root - -"
-    ];
+    users.users.game-control = { isSystemUser = true; group = "game-control"; };
+    users.groups.game-control = { };
+
+    # Root only through the helper, and only with these exact argument shapes.
+    security.sudo.extraRules = [{
+      users = [ "game-control" ];
+      commands = [{ command = "${helper}"; options = [ "NOPASSWD" ]; }];
+    }];
+
+    # The dashboard rewrites the Astroneer save choice in place (the file stays the
+    # game's, lando-owned); group write is all it needs.
+    systemd.tmpfiles.rules = [ "z ${astroneerIni} 0664 lando game-control - -" ];
 
     # VPN players (restricted peers included, see optiplex-fw pf.conf) use the dashboard.
     networking.firewall.allowedTCPPorts = [ cfg.port ];
@@ -154,16 +201,45 @@ in
       after = [ "network.target" "docker.service" ];
       wants = [ "docker.service" ];
       wantedBy = [ "multi-user.target" ];
-      path = [ pkgs.docker_29 pkgs.systemd ];
-      environment.PYTHONPATH = "${appSrc}";
+      path = [ "/run/wrappers" ];   # sudo
+      environment = {
+        PYTHONPATH = "${appSrc}";
+        GAME_CONTROL_HELPER = "${helper}";
+      };
       serviceConfig = {
         Type = "simple";
-        User = "root";
+        User = "game-control";
+        Group = "game-control";
+        # Owns the idle-timer files. The root watchdog also writes here: setgid plus
+        # its UMask keep those group-writable for the dashboard.
+        StateDirectory = lib.removePrefix "/var/lib/" cfg.stateDir;
+        StateDirectoryMode = "2775";
         EnvironmentFile = config.sops.secrets."game-control-token".path;
-        ExecStart = "${pythonEnv}/bin/uvicorn app:app --host 0.0.0.0 --port ${toString cfg.port}";
+        # No access log: the token travels in the query string, so every request
+        # would write it to the journal.
+        ExecStart = "${pythonEnv}/bin/uvicorn app:app --host 0.0.0.0 --port ${toString cfg.port} --no-access-log";
         WorkingDirectory = "${appSrc}";
         Restart = "on-failure";
         SyslogIdentifier = "game-control";
+
+        # Sandbox. Not NoNewPrivileges, PrivateUsers, RestrictSUIDSGID or a capability
+        # bounding set: sudo (setuid) must still work for the helper.
+        ProtectSystem = "strict";
+        ReadWritePaths = [ "-${astroneerIni}" "-/run/sudo" ];
+        ProtectHome = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectHostname = true;
+        ProtectClock = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        LockPersonality = true;
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+        SystemCallArchitectures = "native";
       };
     };
 
@@ -181,6 +257,7 @@ in
       serviceConfig = {
         Type = "oneshot";
         User = "root";
+        UMask = "0002";   # idle-timer files stay writable by the dashboard's group
         ExecStart = watchdogScript;
         SyslogIdentifier = "game-watchdog";
       };
