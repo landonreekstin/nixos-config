@@ -6,6 +6,7 @@
 #   - Listener drift: a port that starts listening on a non-loopback address.
 #   - Kernel drift: the running kernel is older than the installed one (needs a reboot).
 #   - Weekly report: CVEs new since last week (vulnix) and the Lynis hardening index.
+#   - File drift: accounts, sudoers, sshd config and keys changing outside a rebuild.
 # Alerts carry only the hostname and what changed. The topic name is the only secret.
 let
   cfg = config.customConfig.services.securityMonitor;
@@ -157,6 +158,65 @@ Expected? Run: sudo security-ack"
     echo "$current" > "$stamp"
   '';
 
+  # File drift: content fingerprints of security-critical files, every 5 minutes.
+  # "managed" files are rewritten by every rebuild (accounts, sudoers, sshd config),
+  # so they only alert when they change while /run/current-system did not; after a
+  # rebuild their new state is taken as the baseline. "fixed" files (host keys, any
+  # authorized_keys in a home, secret keys) alert on every change, rebuild or not.
+  # Each change alerts once: the baseline moves on after the push. Not auditd on
+  # purpose: activation rewrites /etc/passwd and friends on every switch, and the
+  # kernel audit log would turn each rebuild into a burst of noise.
+  fileSnapshot = paths: pkgs.writeShellScript "security-file-snapshot" ''
+    shopt -s nullglob
+    for pat in ${lib.escapeShellArgs paths}; do
+      # A missing file yields no line, so it appearing later alerts as a new path.
+      # shellcheck disable=SC2206
+      matches=( $pat )
+      for f in "''${matches[@]}"; do
+        [ -f "$f" ] || continue
+        echo "$(${pkgs.coreutils}/bin/sha256sum < "$f" | ${pkgs.coreutils}/bin/cut -c1-16) $f"
+      done
+    done | ${pkgs.coreutils}/bin/sort -u -k2
+  '';
+
+  fileCheck = pkgs.writeShellScript "security-file-check" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk ]}
+    d=${stateDir}/files
+    mkdir -p "$d"
+    sys=$(readlink /run/current-system)
+
+    # changed <old> <new>: every path added, removed or modified.
+    changed() { awk 'NR==FNR { old[$2] = $1; next } { seen[$2] = 1; if (old[$2] != $1) print $2 }
+                     END { for (p in old) if (!(p in seen)) print p }' "$1" "$2" | sort -u; }
+
+    managed=$(mktemp) fixed=$(mktemp); trap 'rm -f "$managed" "$fixed"' EXIT
+    ${fileSnapshot cfg.fileDrift.managedPaths} > "$managed"
+    ${fileSnapshot (cfg.fileDrift.fixedPaths ++ cfg.fileDrift.extraFixedPaths)} > "$fixed"
+
+    if [ ! -e "$d/managed" ] || [ ! -e "$d/fixed" ]; then
+      cp "$managed" "$d/managed"; cp "$fixed" "$d/fixed"; echo "$sys" > "$d/system"
+      echo "baseline created: $(wc -l < "$d/managed") managed, $(wc -l < "$d/fixed") fixed entries"
+      exit 0
+    fi
+
+    if [ "$(cat "$d/system")" = "$sys" ]; then
+      c=$(changed "$d/managed" "$managed")
+      if [ -n "$c" ]; then
+        ${notify}/bin/security-notify high "File changed outside a rebuild" "$c
+    Expected (e.g. you ran passwd)? Nothing to do; this alerts once."
+      fi
+    fi
+    cp "$managed" "$d/managed"; echo "$sys" > "$d/system"
+
+    c=$(changed "$d/fixed" "$fixed")
+    if [ -n "$c" ]; then
+      ${notify}/bin/security-notify urgent "Sensitive file changed" "$c
+    These should never change on their own (host keys, authorized_keys, secret keys)."
+    fi
+    cp "$fixed" "$d/fixed"
+  '';
+
   # Weekly: vulnix (CVEs matched against the running system's closure) and Lynis (a
   # hardening score). vulnix matches by package name and version, so most of its
   # hundreds of hits are false positives that never change; the signal is what is NEW
@@ -281,6 +341,31 @@ in
         the Lynis hardening index. Keeps a ~450 MB NVD cache in /var/lib/security-monitor.
       '';
     };
+    fileDrift = {
+      enable = mkOption { type = types.bool; default = true; description = "Alert when security-critical files change (every 5 minutes)."; };
+      managedPaths = mkOption {
+        type = types.listOf types.str;
+        default = [
+          "/etc/passwd" "/etc/group" "/etc/shadow" "/etc/sudoers"
+          "/etc/ssh/sshd_config" "/etc/ssh/authorized_keys.d/*"
+        ];
+        description = "Files (globs allowed) that rebuilds rewrite: alert only on a change without a rebuild.";
+      };
+      fixedPaths = mkOption {
+        type = types.listOf types.str;
+        default = [
+          "/etc/ssh/ssh_host_*_key" "/root/.ssh/authorized_keys" "/home/*/.ssh/authorized_keys"
+          "/home/*/.config/sops/age/keys.txt"
+        ];
+        description = "Files (globs allowed) that should never change: alert on any change, appearance or removal.";
+      };
+      extraFixedPaths = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        example = [ "/root/secrets/*" ];
+        description = "Host-specific additions to fixedPaths.";
+      };
+    };
     notifyCommand = mkOption {
       type = types.str;
       readOnly = true;
@@ -324,6 +409,15 @@ in
     systemd.timers.security-kernel-check = lib.mkIf cfg.kernelDrift.enable {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "1h"; };
+    };
+
+    systemd.services.security-file-check = lib.mkIf cfg.fileDrift.enable {
+      description = "Alert when security-critical files change";
+      serviceConfig = { Type = "oneshot"; ExecStart = fileCheck; };
+    };
+    systemd.timers.security-file-check = lib.mkIf cfg.fileDrift.enable {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "3min"; OnUnitActiveSec = "5min"; AccuracySec = "30s"; };
     };
 
     systemd.services.security-weekly-report = lib.mkIf cfg.weeklyReport.enable {
