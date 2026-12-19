@@ -17,7 +17,30 @@ still encrypted to X25519 keys (its SSH host key and lando's old admin key), and
 readable. Its WireGuard key, admin password hash and Forgejo token were in public history
 and are not rotated yet. Its WireGuard endpoint already comes from the `wg-endpoint` secret.
 
-**Do this:**
+**Check first: has the Blaney repo split landed?** (PRs #333/#335, plan in
+`docs/runbooks/lando/02-split-blaney-repo.md` on those branches.) Decided 2026-12-19: his
+new repo will be **private**, not public as that plan said. It changes where this work
+happens, not what it is:
+- **Not split yet:** do the steps below here, as written.
+- **Split, or splitting now:** his `secrets/blaney-pc*.yaml` (and justus-pc's) move into
+  *his* repo with its own `.sops.yaml`, post-quantum only: `&blaney-pc` (its
+  `/var/lib/sops-nix/key.pub`), `&justus-pc` when it has one, and lando's PQ admin key
+  (`&lando` in `~/nixos-private/.sops.yaml`; insideabush has no admin key of his own, so
+  lando's is the recovery path). Being private doesn't make X25519 recipients OK: the
+  files would still be harvestable from any leak or fork. He needs none of the stub /
+  `--override-input` machinery: his repo *is* his private input, so his hosts point
+  `sops.defaultSopsFile` at their own files. The PQ key generation comes with the
+  library's `modules/nixos/sops.nix`, so nothing to add there. Then steps 3–5 below
+  happen in his repo, and this repo's `.sops.yaml` and `secrets/` end up empty (delete
+  both).
+- **Library catch (#333):** since #380 every module gets a `private` argument
+  (`private.secret`, `private.values`). `lib.mkSystem` must pass one, defaulting to the
+  stub (`private-stub/`, `isStub = true`) for downstream repos like his, or his hosts stop
+  evaluating. And `modules/nixos/sops.nix` sets `defaultSopsFile` at normal priority
+  (this repo's `secrets/<host>.yaml`, else `private.secret`): make it `lib.mkDefault` so
+  his hosts can point it at their own files. Rebasing #333 onto main is where this bites.
+
+**Do this** (in whichever repo holds his secrets):
 
 1. **Get its PQ key.** Any activation since the PR generates it:
    `ssh blaney cat /var/lib/sops-nix/key.pub` (must start `age1pq1`).
