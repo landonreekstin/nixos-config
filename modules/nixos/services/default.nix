@@ -13,5 +13,6 @@
     ./remote-admin.nix
     ./net-watch.nix
     ./security-monitor.nix
+    ./claude-access.nix
   ];
 }

@@ -107,7 +107,7 @@ Expected? Run: sudo security-ack"
     set -u
     export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.openssh pkgs.systemd ]}
     declare -A label last
-    for f in /etc/ssh/authorized_keys.d/*; do
+    for f in /etc/ssh/authorized_keys.d/* /etc/claude-access.pub; do
       [ -r "$f" ] || continue
       while read -r _ fp comment; do
         label[$fp]=$(echo "$comment" | sed -E 's/ \([A-Z0-9-]+\)$//')

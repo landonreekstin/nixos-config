@@ -67,3 +67,28 @@ then a plain `sudo systemctl start mullvad-leak-check` to clear it (a **Resolved
 optiplex-fw sends the same kind of alerts to the same topic from root cron: SSH logins, **pf
 ruleset changed** (`doas security-watch ack` accepts it) and **OpenBSD patches waiting**. See
 `scripts/security-watch.sh` and the "Security Alerts" section of the private `openbsd-dotfiles` README.
+
+## Claude's access to the servers
+
+Claude (running as root on gaming-pc) reaches optiplex-fw, optiplex-nas and mini-server
+as `claude-ops`, a separate account with passwordless root, using a key that only root
+on gaming-pc can read (`/root/.ssh/claude-automation`). lando's own account needs a
+password for root everywhere (`permit persist` on the firewall, normal sudo on NixOS),
+so a stolen lando key or malware in lando's session is not root on any server.
+
+The key is accepted **only while lando has granted access**:
+
+- `grant-claude [8h]` on gaming-pc grants on every server (max 24h; asks lando's
+  password once per host). `revoke-claude` ends it early and kills claude-ops sessions.
+  `claude-access status` on any host shows the state.
+- A grant writes the key to `/run/claude-access/claude-ops` (`/var/run/...` on the
+  firewall) with an `expiry-time` that **sshd itself enforces** and a `from=` lock to
+  gaming-pc's address (`10.10.0.11` for the NAS, `192.168.1.101` elsewhere). A reboot
+  also revokes it.
+- Every claude-ops login still triggers the SSH login alert, labelled `claude-automation`.
+
+Claude uses the root-only aliases `fw-ops`, `nas-ops` and `mini-ops`
+(`ssh nas-ops sudo …`). NixOS side: `customConfig.services.claudeAccess`
+(`modules/nixos/services/claude-access.nix`); firewall side: `scripts/claude-access.sh`
+in `openbsd-dotfiles`, a `Match User claude-ops` block in `sshd_config`, and
+`permit nopass claude-ops` in `doas.conf`.
