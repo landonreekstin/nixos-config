@@ -40,10 +40,11 @@ in
     system.activationScripts.generate-age-key = lib.mkForce (lib.stringAfter [ ] ''
       if [[ ! -f ${keyFile} ]]; then
         echo "generating post-quantum sops age key..."
-        install -d -m 0700 ${dirOf keyFile}
+        install -d -m 0755 ${dirOf keyFile}
         (umask 077 && ${pkgs.age}/bin/age-keygen -pq -o ${keyFile}.new 2>/dev/null) \
           && chmod 0400 ${keyFile}.new && mv ${keyFile}.new ${keyFile}
       fi
+      chmod 0755 ${dirOf keyFile}   # key.txt itself is 0400 root; key.pub is meant to be read
       if [[ -f ${keyFile} && ! -s ${dirOf keyFile}/key.pub ]]; then
         ${pkgs.age}/bin/age-keygen -y ${keyFile} > ${dirOf keyFile}/key.pub \
           && chmod 0444 ${dirOf keyFile}/key.pub
