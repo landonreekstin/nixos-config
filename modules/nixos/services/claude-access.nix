@@ -68,12 +68,16 @@ let
         d=''${1:-8h}
         echo "Granting Claude root access for $d on: ${lib.concatMapStringsSep ", " (t: t.name) cfg.client.targets}"
       ''}
-      rc=0
+      failed=""
       ${lib.concatMapStringsSep "\n" (t: ''
         echo "== ${t.name}"
-        ssh -t ${t.ssh} ${t.elevate} claude-access ${verb}${lib.optionalString (verb == "grant") '' "$d"''} || rc=1
+        ssh -t ${t.ssh} ${t.elevate} claude-access ${verb} ${lib.optionalString (verb == "grant") ''"$d"''} || failed="$failed ${t.name}"
       '') cfg.client.targets}
-      exit "$rc"
+      if [ -n "$failed" ]; then
+        echo "!! ${verb} FAILED on:$failed" >&2
+        exit 1
+      fi
+      echo "${verb} done on all hosts."
     '';
   };
 in
