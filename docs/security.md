@@ -1,7 +1,3 @@
-
-optiplex-fw sends the same kind of alerts to the same topic from root cron: SSH logins, **pf
-ruleset changed** (`doas security-watch ack` accepts it) and **OpenBSD patches waiting**. See
-`scripts/security-watch.sh` and the "Security Alerts" section of the private `openbsd-dotfiles` README.
 # Security monitoring
 
 `customConfig.services.securityMonitor` (`modules/nixos/services/security-monitor.nix`)
@@ -15,6 +11,7 @@ and what changed. The topic name is the only secret: it lives in the host's sops
 | **SSH login: \<user\>** | Every accepted SSH login. It names the key by its label in `users-groups.nix`. Repeats of the same user + key + source within `sshLoginAlerts.quietMinutes` (default 60) are not re-sent, so a `nix copy` burst is one alert. | default; high for a key with no label; urgent for root |
 | **New listening port** | Hourly: a TCP port, or a UDP port below 32768, starts listening on a non-loopback address and isn't in the baseline. Each new port alerts once. | high |
 | **Reboot needed** | Daily: the running kernel is older than the installed one. Repeats weekly until a reboot. | default |
+| **Weekly security report** | Sunday ~10:00: CVEs in the running system that are **new since last week** (vulnix), plus the Lynis hardening index and any new Lynis warnings. The first run only sets the baseline. | low; default with new CVEs; high with a new CVE scored 9+ |
 
 ## Handling alerts
 
@@ -25,6 +22,10 @@ and what changed. The topic name is the only secret: it lives in the host's sops
   that come and go on their own, add them to `listenerDrift.ignorePorts` instead.
 - **Reboot needed:** reboot when convenient. Until then, kernel fixes and some service
   changes (for example a D-Bus implementation switch) are not live.
+- **Weekly report with new CVEs:** usually the fix is already on its way in the next weekly
+  flake update. vulnix matches by package name and version, so check the CVE really applies
+  (`/var/lib/security-monitor/weekly/vulnix.json` has every match with its score) before
+  acting. A new CVE scored 9+ in something network-facing is worth a look the same day.
 
 ## Enabling on a host
 
@@ -44,4 +45,11 @@ Add the topic to the host's secrets with
 as the other hosts, then subscribe to it once in the ntfy app. Automation keys that log in
 constantly can be silenced with `sshLoginAlerts.quietKeys = [ "<label>" ];`.
 
-State lives in `/var/lib/security-monitor/` (root only).
+State lives in `/var/lib/security-monitor/` (root only), including the weekly report's ~450 MB
+NVD cache. Run the report by hand with `sudo systemctl start security-weekly-report`.
+
+## optiplex-fw
+
+optiplex-fw sends the same kind of alerts to the same topic from root cron: SSH logins, **pf
+ruleset changed** (`doas security-watch ack` accepts it) and **OpenBSD patches waiting**. See
+`scripts/security-watch.sh` and the "Security Alerts" section of the private `openbsd-dotfiles` README.

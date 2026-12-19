@@ -5,6 +5,7 @@
 #   - SSH logins: every accepted login, named by the authorized-key label that was used.
 #   - Listener drift: a port that starts listening on a non-loopback address.
 #   - Kernel drift: the running kernel is older than the installed one (needs a reboot).
+#   - Weekly report: CVEs new since last week (vulnix) and the Lynis hardening index.
 # Alerts carry only the hostname and what changed. The topic name is the only secret.
 let
   cfg = config.customConfig.services.securityMonitor;
@@ -155,6 +156,84 @@ Expected? Run: sudo security-ack"
       "Running $(uname -r), installed $(basename "$(dirname "$current")" | sed -E 's/^[a-z0-9]{32}-//'). Kernel fixes apply only after a reboot."
     echo "$current" > "$stamp"
   '';
+
+  # Weekly: vulnix (CVEs matched against the running system's closure) and Lynis (a
+  # hardening score). vulnix matches by package name and version, so most of its
+  # hundreds of hits are false positives that never change; the signal is what is NEW
+  # since last week. Full output stays in ${stateDir}/weekly for reading on the host.
+  weeklyReport = pkgs.writeShellScript "security-weekly-report" ''
+    set -u
+    # Lynis audits with the system's own tools (ps, find, sysctl, ...), so it needs the full PATH.
+    export PATH=${lib.makeBinPath (with pkgs; [ coreutils gnugrep gnused gawk jq vulnix lynis ])}:/run/current-system/sw/bin
+    d=${stateDir}/weekly
+    mkdir -p "$d"
+    cd "$d"
+    body="" prio=low
+
+    # vulnix exits 2 when it found something, 0 when clean, anything else is a failure.
+    rc=0
+    vulnix -C /run/current-system -j -c "$d/vulnix-cache" > vulnix.json.new 2> vulnix.err || rc=$?
+    if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then
+      jq -r '.[] | .name as $n | .cvssv3_basescore as $s | .affected_by[]
+             | "\($s[.] // 0) \($n) \(.)"' vulnix.json.new | sort -u -k2 > cves.new
+      pkgs=$(jq length vulnix.json.new)
+      total=$(wc -l < cves.new)
+      crit=$(awk '$1 >= 9' cves.new | wc -l)
+      if [ -e cves.txt ]; then
+        new=$(awk '{print $2, $3}' cves.txt | sort > cves.old.keys
+              awk 'NR==FNR { old[$0] = 1; next } !(($2 " " $3) in old)' cves.old.keys cves.new | sort -rn)
+        rm -f cves.old.keys
+        nnew=$(printf '%s' "$new" | grep -c . || true)
+        body="CVEs: $total matches in $pkgs packages ($crit scored 9+). New this week: $nnew"
+        if [ "$nnew" -gt 0 ]; then
+          body="$body
+$(printf '%s\n' "$new" | head -8)"
+          [ "$nnew" -gt 8 ] && body="$body
+...and $((nnew - 8)) more"
+          prio=default
+          printf '%s\n' "$new" | awk '$1 >= 9 { f = 1 } END { exit !f }' && prio=high
+        fi
+      else
+        body="CVEs: $total matches in $pkgs packages ($crit scored 9+). First run: this is the baseline, next week reports only new ones."
+      fi
+      mv cves.new cves.txt
+      mv vulnix.json.new vulnix.json
+    else
+      body="vulnix failed (exit $rc): $(tail -1 vulnix.err)"
+      prio=default
+    fi
+
+    # Lynis: hardening index and its warnings (suggestions are too noisy on NixOS).
+    if lynis audit system --quick --no-colors --cronjob \
+         --report-file lynis.dat.new --logfile lynis.log > /dev/null 2>&1; then
+      idx=$(sed -n 's/^hardening_index=//p' lynis.dat.new)
+      grep '^warning\[\]=' lynis.dat.new | cut -d'|' -f1,2 | sed 's/^warning\[\]=//' | sort > lynis-warnings.new
+      line="Lynis: hardening index $idx"
+      if [ -e lynis.dat ]; then
+        old=$(sed -n 's/^hardening_index=//p' lynis.dat)
+        [ -n "$old" ] && [ "$old" != "$idx" ] && line="$line (was $old)"
+        neww=$(comm -13 lynis-warnings.txt lynis-warnings.new 2>/dev/null || cat lynis-warnings.new)
+      else
+        neww=$(cat lynis-warnings.new)
+      fi
+      line="$line, $(wc -l < lynis-warnings.new) warnings"
+      [ -n "$neww" ] && line="$line. New: $(printf '%s' "$neww" | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+      body="$body
+
+$line"
+      mv lynis.dat.new lynis.dat
+      mv lynis-warnings.new lynis-warnings.txt
+    else
+      body="$body
+
+Lynis failed; see $d/lynis.log"
+    fi
+
+    body="$body
+
+Details: $d"
+    ${notify}/bin/security-notify "$prio" "Weekly security report" "$body"
+  '';
 in
 {
   options.customConfig.services.securityMonitor = with lib; {
@@ -194,6 +273,14 @@ in
       default = true;
       description = "Alert when the running kernel is older than the installed one.";
     };
+    weeklyReport.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Sunday report: CVEs new since last week (vulnix, against the running system) and
+        the Lynis hardening index. Keeps a ~450 MB NVD cache in /var/lib/security-monitor.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -231,6 +318,23 @@ in
     systemd.timers.security-kernel-check = lib.mkIf cfg.kernelDrift.enable {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "1h"; };
+    };
+
+    systemd.services.security-weekly-report = lib.mkIf cfg.weeklyReport.enable {
+      description = "Weekly CVE and hardening report";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = weeklyReport;
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        TimeoutStartSec = "2h";
+      };
+    };
+    systemd.timers.security-weekly-report = lib.mkIf cfg.weeklyReport.enable {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnCalendar = "Sun 10:00"; Persistent = true; RandomizedDelaySec = "1h"; };
     };
   };
 }
