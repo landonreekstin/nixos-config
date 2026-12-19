@@ -73,6 +73,16 @@ in
         default = 25;
         description = "Keepalive interval in seconds (0 to disable).";
       };
+      presharedKeyFile = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/run/secrets/wireguard-psk";
+        description = ''
+          File holding the peer's preshared key (`wg genpsk`), matching the
+          `preshared-key` file on optiplex-fw. Adds a symmetric layer that a future
+          quantum attack on the X25519 handshake does not break.
+        '';
+      };
     };
   };
 
@@ -92,6 +102,7 @@ in
           allowedIPs = cfg.peer.allowedIPs;
           endpoint = cfg.peer.endpoint;
           persistentKeepalive = cfg.peer.persistentKeepalive;
+          presharedKeyFile = cfg.peer.presharedKeyFile;
         }
       ];
       postUp = optional (cfg.peer.endpointFile != null)
