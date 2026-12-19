@@ -17,6 +17,8 @@
                                 type = "filesystem";
                                 format = "vfat";
                                 mountpoint = "/boot";
+                                # Root-only ESP: bootctl warns the random seed is a "security hole" otherwise.
+                                mountOptions = [ "umask=0077" ];
                             };
                         };
                         root = {

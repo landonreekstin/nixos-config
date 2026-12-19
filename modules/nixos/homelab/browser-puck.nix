@@ -31,7 +31,9 @@ in
         PORT = toString cfg.port;
         HOST = "0.0.0.0";
       };
-      serviceConfig = {
+      # The rest of the Sonarr/Radarr sandbox (security audit M7); its own ProtectSystem
+      # = "strict" wins over the fragment's mkDefault "full".
+      serviceConfig = import ./service-hardening.nix { inherit lib; } // {
         Type = "simple";
         ExecStart = "${pkg}/bin/browser-puck";
         DynamicUser = true;

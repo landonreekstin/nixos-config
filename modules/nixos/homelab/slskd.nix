@@ -104,12 +104,12 @@ in
           authentication.api_keys.soularr = {
             key = cfg.apiKey;
             role = "readwrite";
-            # Must include the IPv4-mapped IPv6 form. slskd's listener reports a
-            # loopback client as ::ffff:127.0.0.1, and a plain 127.0.0.1/32
-            # network never matches it because the address families differ - the
-            # symptom is every single API call 401ing with "not included in CIDR
-            # range(s) for API key soularr".
-            cidr = "127.0.0.1/32,::1/128,::ffff:127.0.0.1/128";
+            # Loopback only. slskd >= 0.24 normalises an IPv4-mapped client
+            # (::ffff:127.0.0.1) to plain IPv4 before matching, and refuses to
+            # start if a mapped CIDR is listed ("IPv4 mapped IPv6 addresses are
+            # not allowed"). Older versions needed the mapped form or every
+            # soularr call 401'd with "not included in CIDR range(s)".
+            cidr = "127.0.0.1/32,::1/128";
           };
         };
         soulseek.listen_port = cfg.listenPort;

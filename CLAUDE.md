@@ -62,6 +62,13 @@ ssh-add -l 2>/dev/null || ssh-add /home/lando/.ssh/id_ed25519
 
 This is a no-op if the key is already loaded.
 
+**Root on the servers** (optiplex-fw, optiplex-nas, mini-server): lando's own account needs
+a password for `doas`/`sudo` there, which Claude cannot type. Claude uses the root-only aliases
+`ssh fw-ops` / `nas-ops` / `mini-ops` (user `claude-ops`, passwordless root), which work
+**only while lando has run `grant-claude [8h]`** on gaming-pc. If they answer
+`Permission denied (publickey)`, ask lando to run `grant-claude`; never try to work around
+it. See [docs/security.md](docs/security.md#claudes-access-to-the-servers).
+
 **File ownership**: When running as sudo, `$USER` resolves to `root`, not `lando`. Always use the explicit path:
 
 ```bash
