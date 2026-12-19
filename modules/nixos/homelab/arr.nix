@@ -88,7 +88,9 @@ in
       };
       # Subtitles Bazarr writes must stay group-writable so media-linker can
       # hardlink them into the per-user libraries.
-      systemd.services.bazarr.serviceConfig.UMask = "0002";
+      systemd.services.bazarr.serviceConfig = import ./service-hardening.nix { inherit lib; } // {
+        UMask = "0002";
+      };
     })
 
     (lib.mkIf arrCfg.lidarr.enable {
@@ -100,7 +102,9 @@ in
       # the default 0022 the group write bit is dropped. 0002 keeps them writable
       # by the media group, which is what lets soularr hand imports over and lets
       # Navidrome/Jellyfin read the result.
-      systemd.services.lidarr.serviceConfig.UMask = "0002";
+      systemd.services.lidarr.serviceConfig = import ./service-hardening.nix { inherit lib; } // {
+        UMask = "0002";
+      };
     })
 
   ];

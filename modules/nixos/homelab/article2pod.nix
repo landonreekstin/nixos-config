@@ -174,7 +174,8 @@ in
       wants       = [ "sops-nix.service" ];
       wantedBy    = [ "multi-user.target" ];
       environment = commonEnv;
-      serviceConfig = {
+      # Sandboxed like Sonarr/Radarr (security audit M7).
+      serviceConfig = import ./service-hardening.nix { inherit lib; } // {
         Type             = "simple";
         User             = "article2pod";
         Group            = "article2pod";
@@ -199,7 +200,7 @@ in
       ];
       wants       = [ "docker-kokoro-fastapi.service" ];
       environment = commonEnv;
-      serviceConfig = {
+      serviceConfig = import ./service-hardening.nix { inherit lib; } // {
         Type             = "oneshot";
         User             = "article2pod";
         Group            = "article2pod";
