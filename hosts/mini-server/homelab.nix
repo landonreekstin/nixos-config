@@ -99,9 +99,8 @@
     reverseProxy.enable = true;
   };
 
-  # State dirs for game-control watchdog idle timers and game server volumes
+  # Game server volumes (game-control.nix owns its own state dir)
   systemd.tmpfiles.rules = [
-    "d /var/lib/game-control 0755 root root - -"
     "d /var/lib/game-servers 0755 root root - -"
   ];
 

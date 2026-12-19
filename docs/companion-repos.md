@@ -172,7 +172,10 @@ The FastAPI game-server dashboard (`app.py` + `templates/`). The server tiles ar
 `SERVERS` table in `app.py`, so adding a game server means a commit there as well as the
 container in `modules/nixos/homelab/game-servers.nix`. A tile can also be a plain systemd
 unit (`"unit": "<name>"` in place of `"container"`, e.g. prin-rpg), with no
-player count or idle watchdog. Bump like hyprland-keys below (repo name `game-control`),
+player count or idle watchdog. **A new server also goes in the lists at the top of
+`game-control.nix`**: the dashboard runs as the unprivileged `game-control` user and reaches
+Docker/systemctl only through `game-control-helper` (sudo), which refuses any container, unit
+or command not listed there. Bump like hyprland-keys below (repo name `game-control`),
 then rebuild on mini-server and load the dashboard to verify.
 
 ## browser-puck
