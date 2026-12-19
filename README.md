@@ -186,7 +186,7 @@ Three packages in [`pkgs/`](pkgs/), each built from source as a proper Nix deriv
 | `blaney-pc` | Friend's machine — learning NixOS |
 | `justus-pc` | Friend's machine |
 | `mini-server` | BeeLink AZW mini PC — GNOME + game server (Astroneer) |
-| `aj-laptop` | AJ's laptop *(config pending merge)* |
+| `aj-laptop` | AJ's laptop *(not set up yet: runbook `docs/runbooks/lando/04-aj-laptop-host.md`)* |
 
 Each host is a `nixosSystem` call in `flake.nix` pulling in its `hosts/<hostname>/default.nix`, home-manager, NUR, disko, sops-nix, and `nixos-hardware` as appropriate.
 
