@@ -12,6 +12,7 @@ and what changed. The topic name is the only secret: it lives in the host's sops
 | **New listening port** | Hourly: a TCP port, or a UDP port below 32768, starts listening on a non-loopback address and isn't in the baseline. Each new port alerts once. | high |
 | **Reboot needed** | Daily: the running kernel is older than the installed one. Repeats weekly until a reboot. | default |
 | **Weekly security report** | Sunday ~10:00: CVEs in the running system that are **new since last week** (vulnix), plus the Lynis hardening index and any new Lynis warnings. The first run only sets the baseline. | low; default with new CVEs; high with a new CVE scored 9+ |
+| **File changed outside a rebuild** / **Sensitive file changed** | Every 5 min (`fileDrift`): content fingerprints of `/etc/passwd`, `group`, `shadow`, `sudoers`, `sshd_config` and `/etc/ssh/authorized_keys.d/*` alert only if they change while no rebuild happened (rebuilds rewrite them). SSH host keys, any `~/.ssh/authorized_keys` (root included), sops age keys and `fileDrift.extraFixedPaths` (the NAS: `/root/secrets/*`) alert on **any** change, appearance or removal. Each change alerts once. It names the file, not who changed it. | high; urgent for the never-change files |
 | **VPN not connected** / **Mullvad lockdown is OFF** / **Torrent traffic outside the VPN** | Every 5 min, on hosts with `homelab.mullvad` (the NAS): Mullvad not `Connected` for two checks in a row; lockdown mode off; a torrent client (`leakAlerts.processes`) with a connection to a public address from anything but the tunnel. Each alerts once, and sends **Resolved: …** when it clears. Set by `homelab.mullvad.leakAlerts` in `modules/nixos/homelab/mullvad.nix`. | high; urgent for lockdown off or a leak |
 
 ## Handling alerts
@@ -23,6 +24,12 @@ and what changed. The topic name is the only secret: it lives in the host's sops
   that come and go on their own, add them to `listenerDrift.ignorePorts` instead.
 - **Reboot needed:** reboot when convenient. Until then, kernel fixes and some service
   changes (for example a D-Bus implementation switch) are not live.
+- **File changed outside a rebuild:** if you just ran `passwd`, added a user by hand or edited
+  sudoers, nothing to do. Otherwise someone changed accounts or SSH access on that host without
+  going through the config: look at it now (`last`, `journalctl -u sshd`, the file itself).
+- **Sensitive file changed:** treat as an incident unless you know why (a reinstall regenerates
+  host keys; adding your own key by hand to `~/.ssh/authorized_keys` also triggers it). The state
+  is in `/var/lib/security-monitor/files/`.
 - **Weekly report with new CVEs:** usually the fix is already on its way in the next weekly
   flake update. vulnix matches by package name and version, so check the CVE really applies
   (`/var/lib/security-monitor/weekly/vulnix.json` has every match with its score) before
