@@ -11,7 +11,7 @@ in
 
   options.customConfig.sops.legacySshKey = lib.mkOption {
     type = lib.types.bool;
-    default = true; # TRANSITION: flipped to false once lando's hosts are PQ-only
+    default = false;
     description = ''
       Also decrypt with the X25519 identity derived from the SSH host key. Only for a host
       whose sops files are not yet re-encrypted to its post-quantum key; drop it once they are.
@@ -30,8 +30,10 @@ in
       # the generate-age-key snippet below. Its public key is in key.pub for .sops.yaml.
       age.keyFile = keyFile;
       age.generateKey = true;
-      age.sshKeyPaths = lib.mkIf config.customConfig.sops.legacySshKey
-        [ "/etc/ssh/ssh_host_ed25519_key" ];
+      # Explicit [ ] when off: sops-nix otherwise defaults both to the SSH host keys.
+      age.sshKeyPaths = if config.customConfig.sops.legacySshKey
+        then [ "/etc/ssh/ssh_host_ed25519_key" ] else [ ];
+      gnupg.sshKeyPaths = [ ];
     };
 
     # sops-nix's own generator makes a classic X25519 key. Replace its body (keeping the
