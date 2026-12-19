@@ -129,10 +129,15 @@ let
     # The image's own entrypoint is `tini -g --` with cmd /app/run.sh; this
     # wraps it rather than replacing it so tini still reaps children.
     # ---------------------------------------------------------------
+    # Sandboxing (security audit M7): the systemd unit is only the root docker client,
+    # so the limits that matter go on the container. It already runs as slskd:media;
+    # it also gets no capabilities and cannot gain privileges (setuid etc.).
     log "Starting soularr as $uid:$gid (interval ${toString cfg.interval}s)"
     exec ${docker} run --rm --name soularr \
       --network=host \
       --user "$uid:$gid" \
+      --cap-drop=ALL \
+      --security-opt=no-new-privileges \
       --entrypoint /bin/sh \
       -e TZ="${config.time.timeZone}" \
       -e SCRIPT_INTERVAL="${toString cfg.interval}" \

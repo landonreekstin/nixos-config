@@ -29,6 +29,9 @@ in
 
   config = lib.mkIf cfg.enable {
 
+    # Sandboxed like Sonarr/Radarr (security audit M7).
+    systemd.services.ombi.serviceConfig = import ./service-hardening.nix { inherit lib; };
+
     services.ombi = {
       enable = true;
       port = cfg.port;
