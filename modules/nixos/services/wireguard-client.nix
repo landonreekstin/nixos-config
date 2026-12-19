@@ -43,6 +43,25 @@ in
       description = "Absolute path to the file containing the client's private key.";
     };
 
+    routesViaTunnel = mkOption {
+      type = with types; listOf str;
+      default = [];
+      example = [ "192.168.1.76/32" ];
+      description = ''
+        Extra routes added on the tunnel interface while it is up (either variant). A /32
+        for a home address wins over a same-numbered subnet on a foreign network.
+      '';
+    };
+
+    userToggle = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Let the main user start and stop the tunnel units without a password (polkit),
+        so the Waybar VPN widget can toggle it.
+      '';
+    };
+
     peer = {
       publicKey = mkOption {
         type = types.str;
@@ -73,6 +92,17 @@ in
         default = 25;
         description = "Keepalive interval in seconds (0 to disable).";
       };
+      homeEndpoint = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "192.168.1.189:51822";
+        description = ''
+          The server's address on the home LAN. When set, a second interface
+          `<interfaceName>-home` uses it, for when the WAN endpoint can't be reached
+          from inside (no hairpin NAT). Never started on boot; the Waybar VPN widget
+          picks it when the firewall answers on the local subnet.
+        '';
+      };
       presharedKeyFile = mkOption {
         type = types.nullOr types.str;
         default = null;
@@ -86,13 +116,11 @@ in
     };
   };
 
-  config = mkIf cfg.enable {
-    assertions = [ {
-      assertion = (cfg.peer.endpoint == null) != (cfg.peer.endpointFile == null);
-      message = "wireguard.client: set exactly one of peer.endpoint and peer.endpointFile.";
-    } ];
-
-    networking.wg-quick.interfaces.${cfg.interfaceName} = {
+  config = mkIf cfg.enable (let
+    ip = "${pkgs.iproute2}/bin/ip";
+    homeIface = "${cfg.interfaceName}-home";
+    # One wg-quick interface. The home variant differs only in its endpoint.
+    mkIface = iface: endpoint: {
       address = [ cfg.address ];
       dns = cfg.dns;
       privateKeyFile = cfg.privateKeyFile;
@@ -100,17 +128,53 @@ in
         {
           publicKey = cfg.peer.publicKey;
           allowedIPs = cfg.peer.allowedIPs;
-          endpoint = cfg.peer.endpoint;
+          inherit endpoint;
           persistentKeepalive = cfg.peer.persistentKeepalive;
           presharedKeyFile = cfg.peer.presharedKeyFile;
         }
       ];
-      postUp = optional (cfg.peer.endpointFile != null)
-        "${pkgs.wireguard-tools}/bin/wg set ${cfg.interfaceName} peer ${cfg.peer.publicKey} endpoint \"$(cat ${cfg.peer.endpointFile})\"";
+      postUp = optional (endpoint == null && cfg.peer.endpointFile != null)
+          "${pkgs.wireguard-tools}/bin/wg set ${iface} peer ${cfg.peer.publicKey} endpoint \"$(cat ${cfg.peer.endpointFile})\""
+        ++ map (r: "${ip} route add ${r} dev ${iface}") cfg.routesViaTunnel;
+      preDown = map (r: "${ip} route del ${r} dev ${iface} || true") cfg.routesViaTunnel;
+    };
+    units = [ "wg-quick-${cfg.interfaceName}.service" ]
+      ++ optional (cfg.peer.homeEndpoint != null) "wg-quick-${homeIface}.service";
+  in {
+    assertions = [ {
+      assertion = (cfg.peer.endpoint == null) != (cfg.peer.endpointFile == null);
+      message = "wireguard.client: set exactly one of peer.endpoint and peer.endpointFile.";
+    } ];
+
+    networking.wg-quick.interfaces = {
+      ${cfg.interfaceName} = mkIface cfg.interfaceName cfg.peer.endpoint;
+    } // optionalAttrs (cfg.peer.homeEndpoint != null) {
+      ${homeIface} = mkIface homeIface cfg.peer.homeEndpoint;
     };
 
-    systemd.services."wg-quick-${cfg.interfaceName}" = mkIf (!cfg.autoStart) {
-      wantedBy = mkForce [];
+    systemd.services = {
+      "wg-quick-${cfg.interfaceName}" = mkIf (!cfg.autoStart) {
+        wantedBy = mkForce [];
+      };
+    } // optionalAttrs (cfg.peer.homeEndpoint != null) {
+      # Same key and address as the away tunnel, so never both at once.
+      "wg-quick-${homeIface}" = {
+        wantedBy = mkForce [];
+        conflicts = [ "wg-quick-${cfg.interfaceName}.service" ];
+      };
     };
-  };
+
+    # Lets the main user switch the tunnel from the Waybar widget with no password
+    # prompt: start/stop/restart of exactly these units, nothing else.
+    security.polkit.extraConfig = mkIf cfg.userToggle ''
+      polkit.addRule(function(action, subject) {
+        if (action.id == "org.freedesktop.systemd1.manage-units" &&
+            subject.user == "${config.customConfig.user.name}" &&
+            ${builtins.toJSON units}.indexOf(action.lookup("unit")) >= 0 &&
+            ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0) {
+          return polkit.Result.YES;
+        }
+      });
+    '';
+  });
 }
