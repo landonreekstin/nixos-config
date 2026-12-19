@@ -31,6 +31,11 @@
         enable = true;
         ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
       };
+      # Claude's time-limited root access (docs/security.md); gaming-pc on the main LAN, routed by optiplex-fw.
+      claudeAccess = {
+        enable = true;
+        from = [ "192.168.1.101" ];
+      };
       vscodeServer.enable = true;
       autoUpdate.enable = true;
     };

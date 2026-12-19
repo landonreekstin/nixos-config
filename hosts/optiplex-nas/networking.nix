@@ -40,6 +40,11 @@
         enable = true;
         ntfyTopicFile = config.sops.secrets.security-ntfy-topic.path;
       };
+      # Claude's time-limited root access (docs/security.md); gaming-pc reaches the NAS over its wg-nas tunnel.
+      claudeAccess = {
+        enable = true;
+        from = [ "10.10.0.11" ];
+      };
       vscodeServer.enable = true;
       autoUpdate = {
         enable = true;
