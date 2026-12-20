@@ -69,6 +69,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Nous Research's Hermes Agent: the always-on assistant on mini-server
+    # (modules/nixos/homelab/hermes.nix, docs/hermes.md). Not in nixpkgs. Its own nixpkgs
+    # is kept (no follows): its Python dependency set is pinned against it upstream.
+    hermes-agent.url = "github:NousResearch/hermes-agent";
+
     # lando's private config (sops files, network addressing). This points at an in-repo
     # stub so the public flake evaluates for anyone; lando's hosts override it with their
     # checkout of the real repo. See modules/nixos/common/private.nix.

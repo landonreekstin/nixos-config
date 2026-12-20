@@ -43,7 +43,10 @@ in
         "/var/lib/hass"
       ]
       # Principia RPG's online server: players' saves, accounts, reports (modules/nixos/homelab/prin-rpg.nix)
-      ++ lib.optional config.customConfig.homelab.prinRpg.enable "/var/lib/prin-rpg";
+      ++ lib.optional config.customConfig.homelab.prinRpg.enable "/var/lib/prin-rpg"
+      # Hermes: memory, sessions, skills and the linked Signal device (homelab/hermes.nix).
+      # Not the fallback model weights in /var/lib/ollama: hermes-llm-pull fetches them again.
+      ++ lib.optional config.customConfig.homelab.hermes.enable "/var/lib/hermes";
       exclude = [
         "/var/lib/hass/deps"
         "/var/lib/hass/tts"
