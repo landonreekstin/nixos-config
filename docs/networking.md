@@ -126,6 +126,7 @@ the NAS's `/mnt/storage/`, and every peer's phone/PC config by hand.
 | Blaney (mobile) | 10.10.0.17 | Restricted | NAS only. Same access as Blaney; none of blaney-pc's inbound SSH/R62D exceptions. |
 | Lando (Android, private) | 10.10.0.18 | Private only | Private split tunnel. See [lando's phone: two tunnels](#landos-phone-two-tunnels). |
 | atl-mini-pc | 10.10.0.19 | Restricted | Added 2026-11-19. Always-on split tunnel (AllowedIPs 10.10.0.2/32, 10.10.0.11/32) from `hosts/atl-mini-pc/networking.nix`. Inbound exception: pf passes tcp/22 from 10.10.0.2/10.10.0.11 to it, like blaney-pc. See [hosts/atl-mini-pc.md](hosts/atl-mini-pc.md). |
+| Lando (asus-laptop) | 10.10.0.20 | Full | Added 2026-12-19. Full tunnel (`0.0.0.0/0, ::/0`) with a preshared key (`/etc/wireguard/psk-asus-laptop`); in `<git_peers>`. Off by default, for use away from home (`hosts/asus-laptop/networking.nix`). |
 
 Restricted peers can reach (all via the legacy 192.168.1.76 alias, rdr'd to the NAS at 192.168.100.76, except The Batman and R62D, which go to gaming-pc): the public file drop (port 80, which pf rdrs to the NAS's **public-only listener on 8081**, never nginx :80, see [nas-public-share.md](runbooks/nas-public-share.md) step 4), The Batman netplay (7845, see below) and R62D (6262, see below) on gaming-pc, Jellyfin (8096), Jellyseerr (5055), article2pod/reader (8100) on the NAS, and game-control dashboard (8080) + Vaultwarden (8222) + browser-puck (8787, see below) on mini-server. Blaney's two peers (.5, .17) can also reach Forgejo (3000) on mini-server, see [Forgejo](#forgejo-port-3000). Transmission is no longer exposed to restricted peers. All other traffic blocked via `<restricted_peers>` PF table.
 
@@ -415,12 +416,12 @@ the same shape and probably the same problem.
 
 Our git server (`modules/nixos/homelab/forgejo.nix`, see [forgejo.md](forgejo.md)) runs on
 mini-server. Everyone uses **`http://192.168.1.76:3000`**. Unlike browser-puck/R62D, the
-VPN rule is limited to the `<git_peers>` table (lando's 10.10.0.2/.3/.11, Blaney's
+VPN rule is limited to the `<git_peers>` table (lando's 10.10.0.2/.3/.11/.20, Blaney's
 10.10.0.5/.17); every other restricted peer falls through to the `<restricted_peers>` block.
 
 ```
 forgejo_port = "3000"
-table <git_peers> { 10.10.0.2, 10.10.0.3, 10.10.0.5, 10.10.0.11, 10.10.0.17 }
+table <git_peers> { 10.10.0.2, 10.10.0.3, 10.10.0.5, 10.10.0.11, 10.10.0.17, 10.10.0.20 }
 pass in       on $ext_if proto tcp from $lan_net    to $nas_legacy_ip port $forgejo_port rdr-to $mini_server keep state
 pass in quick on wg0     proto tcp from <git_peers> to $nas_legacy_ip port $forgejo_port rdr-to $mini_server keep state
 ```
