@@ -1,7 +1,7 @@
 # atl-mini-pc
 
-Mom's (Heather's) mini PC in Atlanta, on Wi-Fi. lando is there in person about once a year, and
-until 2026-11 every fix reached it by mom running `update && rebuild`. It is now set up to be
+A family member's mini PC, off-site on Wi-Fi. lando is there in person about once a year, and
+until 2026-11 every fix reached it by its owner running `update && rebuild`. It is now set up to be
 **reached and repaired remotely**:
 
 - **Always-on homelab VPN** as peer **10.10.0.19**, using a split tunnel that routes only lando's
@@ -15,7 +15,7 @@ until 2026-11 every fix reached it by mom running `update && rebuild`. It is now
   unlocks when she logs in. Without this, a power cut means no network, no VPN and no updates
   until she logs in.
 - **Weekly autoUpdate** (Mon 03:00, catches up on boot) pulls this repo from GitHub and
-  rebuilds. Together with mom's `update && rebuild` it is **the lifeline**: if the tunnel breaks
+  rebuilds. Together with the owner's `update && rebuild` it is **the lifeline**: if the tunnel breaks
   (new home WAN IP, server re-key), push the fix here and it arrives without the VPN.
 
 The Wi-Fi SSID and password and the VPN private key are in `secrets/atl-mini-pc.yaml` (sops).
@@ -27,9 +27,9 @@ Everything except autoUpdate is gated by `atlSecrets` in `hosts/atl-mini-pc/netw
 |---|---|
 | optiplex-fw peer 10.10.0.19 + pf `tcp/22` from .2/.11 | **done 2026-11-19** (openbsd-dotfiles `b0cd073`, `97ff234`; key rotated the same day) |
 | Nix config, gated by `atlSecrets = false` | **done 2026-11-19** |
-| Host age key in `.sops.yaml` | waiting on mom |
+| Host PQ age key in `.sops.yaml` | waiting on the owner |
 | `secrets/atl-mini-pc.yaml` | waiting on the age key |
-| Flip `atlSecrets`, mom runs `update && rebuild` | — |
+| Flip `atlSecrets`, the owner runs `update && rebuild` | — |
 | Verify | — |
 | Offsite backup: rest-server here + mini-server job, gated | **done 2026-11-19**, see below |
 | Offline kit (admin age key + restic password) | restic password in Vaultwarden + KeePassDX (phone) 2026-11-19; admin key into the kit by hand |
@@ -38,22 +38,26 @@ Everything except autoUpdate is gated by `atlSecrets` in `hosts/atl-mini-pc/netw
 
 ## Bootstrap (remote; no visit needed)
 
-1. **Mom sends the host key.** It's a public key, so it's safe to text:
-   `cat /etc/ssh/ssh_host_ed25519_key.pub`. Convert it with
-   `echo '<that line>' | ssh-to-age` and replace `age1PLACEHOLDER_atl-mini-pc` in `.sops.yaml`.
+1. **The owner sends the host key.** Any rebuild since 2026-12-19 generates the host's
+   post-quantum sops identity, so after one `update && rebuild` they send
+   `cat /var/lib/sops-nix/key.pub` (a public key, safe to send; it is long). Add it to
+   `.sops.yaml` as `&atl-mini-pc` with a rule for `secrets/atl-mini-pc\.yaml` listing
+   `*atl-mini-pc` and lando's **PQ** admin key only (see the comment there). Never an
+   X25519 `age1…` key: this file is in the public repo.
 2. **Create the secrets file** from `~/nixos-config` on gaming-pc. The password is typed at a
    prompt and goes straight into `sops`, so it never touches disk unencrypted or appears in a log:
    ```sh
    read -rp 'SSID: ' S; read -rsp 'Wi-Fi password: ' P; echo
+   E=$(sed -n 's/.*wgEndpoint = "\(.*\)".*/\1/p' ~/nixos-private/values.nix)
    WG=$(ssh fw 'sed -n "s/^PrivateKey = //p" ~/openbsd-dotfiles/wireguard-clients/atl-mini-pc-client.conf')
-   printf 'wg-homelab-key: %s\nwifi-env: |\n  WIFI_SSID=%s\n  WIFI_PSK=%s\n' "$WG" "$S" "$P" \
+   printf 'wg-homelab-key: %s\nwg-endpoint: %s\nwifi-env: |\n  WIFI_SSID=%s\n  WIFI_PSK=%s\n' "$WG" "$E" "$S" "$P" \
      | sops encrypt --filename-override secrets/atl-mini-pc.yaml /dev/stdin > secrets/atl-mini-pc.yaml
-   unset S P WG; git add secrets/atl-mini-pc.yaml
+   unset S P WG E; git add secrets/atl-mini-pc.yaml
    ```
    `wifi-env` is a systemd environment file: an SSID or password containing `"`, `\` or `$` needs
    quoting or escaping.
 3. Set `atlSecrets = true`, then commit and push.
-4. **Mom runs `update && rebuild`.** Nothing changes for her, apart from a second Wi-Fi entry.
+4. **The owner runs `update && rebuild`.** Nothing changes for her, apart from a second Wi-Fi entry.
 5. **Verify:** run `ssh atl`, then `sudo wg show wg-homelab` should show a recent handshake. Then
    the real test: have her **reboot and not log in**, and `ssh atl` again.
 

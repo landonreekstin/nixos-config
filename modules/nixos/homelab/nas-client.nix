@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/nas-client.nix
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, private, ... }:
 
 let
   cfg = config.customConfig.homelab.nasClient;
@@ -262,7 +262,7 @@ in
     # password, typed at `private-share`), so it is only decrypted where needed.
     (lib.mkIf cfg.enable {
       sops.secrets.smb-credentials = {
-        sopsFile = ../../../secrets/common.yaml;
+        sopsFile = private.secret "common";
       };
     })
 

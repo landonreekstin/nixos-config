@@ -6,6 +6,29 @@ let
   userName = config.customConfig.user.name;
   nixosConfigDir = "${config.customConfig.user.home}/nixos-config";
   hostName = config.customConfig.system.hostName;
+  privateCheckout = config.customConfig.private.checkout;
+
+  # The private config repo (modules/nixos/common/private.nix) is pulled alongside, and a new
+  # commit there counts as an update too. Without the checkout the run aborts rather than
+  # activating a stub build.
+  privatePull = lib.optionalString (privateCheckout != null) ''
+    PRIVATE_DIR="${privateCheckout}"
+    if [ ! -d "$PRIVATE_DIR/.git" ]; then
+      log "ERROR: private config repo missing at $PRIVATE_DIR. Aborting."
+      exit 1
+    fi
+    PRIV_BEFORE=$(runuser -l "$GIT_USER" -c "git -C '$PRIVATE_DIR' rev-parse HEAD")
+    runuser -l "$GIT_USER" -c "git -C '$PRIVATE_DIR' pull --ff-only" || {
+      log "ERROR: pulling $PRIVATE_DIR failed. Aborting rebuild."
+      exit 1
+    }
+    PRIV_AFTER=$(runuser -l "$GIT_USER" -c "git -C '$PRIVATE_DIR' rev-parse HEAD")
+    log "private HEAD: $PRIV_BEFORE -> $PRIV_AFTER"
+    # Treat a private-only change as new commits for the check below.
+    [ "$PRIV_BEFORE" = "$PRIV_AFTER" ] || HEAD_AFTER="$HEAD_AFTER+private:$PRIV_AFTER"
+  '';
+  privateFlags = lib.optionalString (privateCheckout != null)
+    "--override-input private git+file://${privateCheckout}";
 
   autoUpdateScript = pkgs.writeShellScript "nixos-auto-update" ''
     set -euo pipefail
@@ -49,7 +72,7 @@ let
 
     HEAD_AFTER=$(runuser -l "$GIT_USER" -c "git -C '$NIXOS_CONFIG_DIR' rev-parse HEAD")
     log "HEAD after pull: $HEAD_AFTER"
-
+${privatePull}
     if [ "$HEAD_BEFORE" = "$HEAD_AFTER" ]; then
       log "No new commits — skipping rebuild."
       exit 0
@@ -62,7 +85,8 @@ let
     # pass — exactly how interactive `sudo nixos-rebuild` works.
     export SUDO_UID="$(id -u "$GIT_USER")"
     ${lib.optionalString cfg.lowPriority "nice -n 19 ionice -c 3"} nixos-rebuild switch \
-      --flake "$NIXOS_CONFIG_DIR#$HOSTNAME" --impure --max-jobs auto --cores 0
+      --flake "$NIXOS_CONFIG_DIR#$HOSTNAME" --impure --max-jobs auto --cores 0 \
+      ${privateFlags}
     log "Rebuild complete."
     ${lib.optionalString cfg.shutdownAfterRebuild ''
     log "shutdownAfterRebuild is set — powering off."

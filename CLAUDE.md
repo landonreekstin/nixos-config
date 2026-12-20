@@ -15,7 +15,8 @@ in `docs/` — read the matching file when the task calls for it:
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | adding a host file, deciding where an option is *declared*, or refactoring/moving config (incl. the no-op proof recipes) |
 | [docs/theming.md](docs/theming.md) | Plasma / SDDM / Hyprland themes, or any `modules/home-manager/themes/*` work |
-| [docs/networking.md](docs/networking.md) | the OpenBSD firewall, WireGuard peers, port forwards, `.lan` DNS, NAS addressing, wake-on-LAN |
+| [docs/networking.md](docs/networking.md) | the OpenBSD firewall, WireGuard peers, port forwards, `.lan` DNS, NAS addressing, wake-on-LAN (public copy; the full one with peer names, MACs and the WAN IP is `~/nixos-private/docs/networking.md`) |
+| [private-stub/README.md](private-stub/README.md) | a sops secret, the WAN IP or another private value: they live in the private repo `lando/nixos-private` (`~/nixos-private`), swapped in for the stub `private` input by `rebuild`/`update`. Never add a secret or home-identifying value to this public repo |
 | [docs/flake-updates.md](docs/flake-updates.md) | starting a **gaming-pc-only feature** (branch from `update/*`), blocking / fixing / explaining a weekly `update/*` PR, beta-host tracking, or a **NixOS release upgrade** (25.11 → 26.05 and the next one) |
 | [docs/test-vms-and-ci.md](docs/test-vms-and-ci.md) | using `vm-sandbox` / `vm-blaney`, **driving a VM headlessly to screenshot a GUI change over SSH**, or changing the CI workflow / NAS runner |
 | [docs/remote-xfce-rdp.md](docs/remote-xfce-rdp.md) | XFCE-over-xrdp work, or a `rebuild` that didn't visibly change a live XFCE session |

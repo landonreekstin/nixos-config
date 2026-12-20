@@ -2,6 +2,11 @@
 > **Read this when**: touching the firewall, VPN peers, port forwards, DNS/`.lan`
 > resolution, NAS addressing, or anything that has to cross the Main LAN ↔ server
 > subnet boundary. Summary and key addresses live in `CLAUDE.md`.
+>
+> **This is the public copy.** The WAN IP, MAC addresses, router reservations and port
+> forwards, the named peer table and the phone's private-tunnel details are only in the
+> private repo's copy: `docs/networking.md` in `lando/nixos-private` on Forgejo, cloned at
+> `~/nixos-private` on lando's hosts. Keep the two in step when editing.
 
 # OpenBSD Firewall (optiplex-fw)
 
@@ -16,7 +21,7 @@ Internet
     │
     ▼
 Spectrum Router (SAX2V1S)
-WAN: 68.184.198.204  /  LAN: 192.168.1.1
+WAN: <wan-ip>  /  LAN: 192.168.1.1
     │
     ├── 192.168.1.x  (Main LAN)
     │   ├── gaming-pc       192.168.1.101  (DHCP reservation; `ssh gaming-pc` from any lando host)
@@ -65,48 +70,25 @@ doas pfctl -si                # statistics
 1. **Router**: add forward in mySpectrum app → 192.168.1.189
 2. **optiplex-fw** `/etc/pf.conf`: add rdr-to rule, then `doas pfctl -f /etc/pf.conf`
 3. Commit change to openbsd-dotfiles repo
-4. Add the port to the table below
+4. Add the port to the port-forward table in the private copy of this doc
 
 ## Spectrum router settings (rebuild checklist)
 
-Everything the homelab needs from the router. This is the whole list to re-enter after a
-factory reset (last done 2026-11-07).
+The full list to re-enter after a factory reset (DHCP reservations with MACs, and every
+port forward with its on/off state) is in the private copy of this doc. In short: the fw
+gets a DHCP reservation for `192.168.1.189`, gaming-pc one for `192.168.1.101`, and every
+forward points at `192.168.1.189` (pf then rdr's game ports to mini-server). Keep a
+forward off while nothing listens behind it.
 
-**The WAN IP survives a reset, but not right away.** For a while after the 2026-11-07 reset
-the router reported a different public IP (`35.144.13.132`), and within a few hours it was
-back to `68.184.198.204`. Don't change any endpoint until the new IP has held for a day
-(`curl -4 ifconfig.me` from gaming-pc), and test a forward from outside first: from the
-NAS, whose traffic leaves through Mullvad, run `echo x > /dev/udp/<wan-ip>/51822` while
+**The WAN IP survives a reset, but not right away.** After the 2026-11-07 reset the router
+briefly reported a different public IP and returned to the usual one within hours. Don't
+change any endpoint until the new IP has held for a day (`curl -4 ifconfig.me` from
+gaming-pc), and test a forward from outside first: from the NAS, whose traffic leaves
+through Mullvad, run `echo x > /dev/udp/<wan-ip>/51822` while
 `doas tcpdump -n -i re0 udp port 51822` runs on the fw.
-
-**DHCP reservations**
-
-| Device | MAC | IP |
-|---|---|---|
-| optiplex-fw `re0` | `f4:8e:38:89:3a:a0` | `192.168.1.189` (the fw is static; the reservation stops the router handing it out) |
-| gaming-pc `enp8s0` | `10:ff:e0:36:db:4b` | `192.168.1.101` |
 
 `192.168.1.76` is a second, static address on the fw's MAC and cannot be reserved. Keep
 it out of the DHCP pool if the router allows, otherwise watch for an IP conflict.
-
-**Port forwards**, all to `192.168.1.189` (pf then rdr's the game ports to mini-server).
-pf already has an rdr rule for every one of these, so turning a game on only needs the
-router forward:
-
-| Port | Proto | Service | Router forward |
-|---|---|---|---|
-| 51822 | UDP | WireGuard | **on** |
-| 7777, 27777 | UDP | Astroneer | **on** |
-| 25565, 25566 | TCP | Minecraft Java + minigames | off: server not running |
-| 19134–19137 | UDP | Minecraft Bedrock (two worlds) | off: server not running |
-| 34216 | TCP | Astroneer RCON | off: not needed |
-
-Before turning the **Minecraft** forwards back on (2026-11-07): start the server first, and
-make sure mini-server's kernel has the fix for **CVE-2026-98432** (remote root via TCP
-connections carrying IPv4 options; mini-server was on an unconfirmed 6.12.110 when this was
-written). Java is TCP, so it is the exposed one; Bedrock is UDP and unaffected. pf already
-drops packets with IP options (there is no `allow-opts` in `pf.conf`), so the fw blocks the
-known attack path, but don't rely on that alone. Keep a forward off while nothing listens behind it.
 
 Never forward 22: pf passes SSH to the fw from any source.
 
@@ -118,8 +100,9 @@ boot config with `doas sh /etc/netstart re0` from a detached shell, since droppi
 can drop .189. **Not `-inet autoconf`**: `-inet` deletes every IPv4 address on re0,
 including the `.76` alias.
 
-**If the WAN IP changes**, replace the old IP everywhere: `grep -rn <old-ip>` here (client
-endpoints, gaming-pc's hairpin route) and in openbsd-dotfiles (the two hairpin rdr rules
+**If the WAN IP changes**, replace the old IP everywhere: `wanIp`/`wgEndpoint` in the
+private repo's `values.nix` (client endpoints, gaming-pc's hairpin route), the
+`wg-endpoint` secret in `secrets/blaney-pc.yaml` and `secrets/atl-mini-pc.yaml`, and in openbsd-dotfiles (the two hairpin rdr rules
 in `pf.conf`, `add-vpn-client.sh`, `wireguard-clients/`), the `*-client.conf` copies on
 the NAS's `/mnt/storage/`, and every peer's phone/PC config by hand.
 
@@ -137,21 +120,13 @@ the NAS's `/mnt/storage/`, and every peer's phone/PC config by hand.
 |------|--------|--------|-------|
 | Lando (gaming-pc) | 10.10.0.2 | Full | |
 | Lando (Android) | 10.10.0.3 | Full, minus private | Everyday tunnel, full (0.0.0.0/0). pf blocks it from the NAS private share (4445) and ComfyUI (8188/8189); those go through 10.10.0.18. See [lando's phone: two tunnels](#landos-phone-two-tunnels). |
-| Chris | 10.10.0.4 | Restricted | NAS only (192.168.1.76) |
+| *(friends)* | 10.10.0.4, .6–.8, .10, .12–.16 | Restricted | NAS only (192.168.1.76). Names per address are in the private copy. |
 | Blaney | 10.10.0.5 | Restricted | NAS only. Re-keyed 2026-08-02 (`52c397b`); client is the declarative NM profile in `hosts/blaney-pc/networking.nix`, key in `secrets/blaney-pc.yaml`. Inbound exception: pf passes tcp/22 from 10.10.0.2/10.10.0.11 to it (lando's `ssh blaney`, see [hosts/blaney-pc.md](hosts/blaney-pc.md#lando-over-ssh)). Also tcp/6262 from the same two (lando joining an R62D game hosted on blaney-pc at `http://10.10.0.5:6262`); games everyone joins are hosted on gaming-pc, see [R62D](#r62d-port-6262). |
-| Emily | 10.10.0.6 | Restricted | NAS only |
-| Russell | 10.10.0.7 | Restricted | NAS only |
-| Cmoore | 10.10.0.8 | Restricted | NAS only |
-| Alex | 10.10.0.10 | Restricted | NAS only |
 | Lando (gaming-pc wg-nas) | 10.10.0.11 | NAS Samba only | Dedicated LAN tunnel for encrypted SMB; allowed-ips 192.168.100.76/32. See `nasViaLanWg` in `hosts/gaming-pc/vars.nix`. |
-| Heather | 10.10.0.12 | Restricted | NAS only |
-| AJ | 10.10.0.13 | Restricted | NAS only |
-| Henry | 10.10.0.14 | Restricted | NAS only |
-| Lucas | 10.10.0.15 | Restricted | NAS only |
-| Justus | 10.10.0.16 | Restricted | NAS only |
 | Blaney (mobile) | 10.10.0.17 | Restricted | NAS only. Same access as Blaney; none of blaney-pc's inbound SSH/R62D exceptions. |
-| Lando (Android, private) | 10.10.0.18 | Private only | Private split tunnel: NAS private share + ComfyUI, nothing else. Client config `~/openbsd-dotfiles/wireguard-clients/lando-phone-private-client.conf` on optiplex-fw, copy on the NAS **private** share (`/mnt/private/`, not storage: the everyday tunnel can reach storage). See [lando's phone: two tunnels](#landos-phone-two-tunnels). |
-| Heather (atl-mini-pc) | 10.10.0.19 | Restricted | Added 2026-11-19. Always-on split tunnel (AllowedIPs 10.10.0.2/32, 10.10.0.11/32) from `hosts/atl-mini-pc/networking.nix`. Inbound exception: pf passes tcp/22 from 10.10.0.2/10.10.0.11 to it, like blaney-pc. See [hosts/atl-mini-pc.md](hosts/atl-mini-pc.md). |
+| Lando (Android, private) | 10.10.0.18 | Private only | Private split tunnel. See [lando's phone: two tunnels](#landos-phone-two-tunnels). |
+| atl-mini-pc | 10.10.0.19 | Restricted | Added 2026-11-19. Always-on split tunnel (AllowedIPs 10.10.0.2/32, 10.10.0.11/32) from `hosts/atl-mini-pc/networking.nix`. Inbound exception: pf passes tcp/22 from 10.10.0.2/10.10.0.11 to it, like blaney-pc. See [hosts/atl-mini-pc.md](hosts/atl-mini-pc.md). |
+| Lando (asus-laptop) | 10.10.0.20 | Full | Added 2026-12-19. Full tunnel (`0.0.0.0/0, ::/0`) with a preshared key (`/etc/wireguard/psk-asus-laptop`); in `<git_peers>`. Off by default, for use away from home (`hosts/asus-laptop/networking.nix`). |
 
 Restricted peers can reach (all via the legacy 192.168.1.76 alias, rdr'd to the NAS at 192.168.100.76, except The Batman and R62D, which go to gaming-pc): the public file drop (port 80, which pf rdrs to the NAS's **public-only listener on 8081**, never nginx :80, see [nas-public-share.md](runbooks/nas-public-share.md) step 4), The Batman netplay (7845, see below) and R62D (6262, see below) on gaming-pc, Jellyfin (8096), Jellyseerr (5055), article2pod/reader (8100) on the NAS, and game-control dashboard (8080) + Vaultwarden (8222) + browser-puck (8787, see below) on mini-server. Blaney's two peers (.5, .17) can also reach Forgejo (3000) on mini-server, see [Forgejo](#forgejo-port-3000). Transmission is no longer exposed to restricted peers. All other traffic blocked via `<restricted_peers>` PF table.
 
@@ -177,7 +152,7 @@ holds `192.168.1.76/32` as an alias on `re0` and redirects to the NAS:
 **VPN peer addressing (which NAS address a client should use)** — the legacy `.76`
 redirect only helps a peer if that peer's WireGuard **`AllowedIPs`** actually routes
 `192.168.1.76` into the tunnel:
-- **Restricted peers** (Chris, Blaney, …) are generated with `AllowedIPs = 192.168.1.76/32`
+- **Restricted peers** (friends, Blaney, …) are generated with `AllowedIPs = 192.168.1.76/32`
   (see `add-vpn-client.sh`), so they route only `.76` and reach NAS services via the
   legacy alias + rdr. Correct address for them: **`192.168.1.76`**.
 - **Full peers** whose tunnel routes the **server subnet** (`192.168.100.0/24`) but *not*
@@ -328,36 +303,12 @@ lando's Android has two WireGuard tunnels, so everyday use never touches the pri
 | everyday | 10.10.0.3 | `0.0.0.0/0` | everything **except** the private share and ComfyUI |
 | private | 10.10.0.18 | `192.168.100.76/32, 10.10.0.11/32` | **only** `smb://192.168.100.76:4445/private` and `http://10.10.0.11:8188` (8189 for `comfy-maintenance`) |
 
-Both tunnels use a **post-quantum preshared key** (`/etc/wireguard/psk-lando-phone` and
-`psk-lando-phone-private` on optiplex-fw, referenced from `/etc/hostname.wg0`); the everyday
-tunnel was re-keyed on 2026-12-18 and now also sends IPv6 into the tunnel (`::/0`, so it
-cannot leak around it) and uses the NAS (`192.168.100.76`) for DNS. Each tunnel has an away
-and a home-LAN variant (see [Hairpin NAT Limitation](#hairpin-nat-limitation)); all four
-client configs are `~/openbsd-dotfiles/wireguard-clients/lando-phone*-client.conf` on the
-firewall (gitignored). To re-import one, show it as a QR code from gaming-pc:
-`ssh lando@192.168.1.189 cat openbsd-dotfiles/wireguard-clients/<file> | nix run nixpkgs#qrencode -- -t ansiutf8`.
-
-Android runs one tunnel at a time: switch to *private* for the share or ComfyUI. gaming-pc
-itself (10.10.0.2/.11) is untouched and still reaches everything. ComfyUI is enforced
-twice (pf, plus gaming-pc's `allowedSources`); the private share once (pf; the NAS runs
-no host firewall). In `/etc/pf.conf`, placed before the `<restricted_peers>` block:
-
-```
-lando_phone      = "10.10.0.3"
-lando_phone_priv = "10.10.0.18"
-private_smb_port = "4445"
-comfy_ports      = "{ 8188 8189 }"
-gaming_pc_wg     = "10.10.0.11"
-gaming_pc_lan    = "192.168.1.101"
-block in quick on wg0 proto { tcp udp } from $lando_phone to { $nas_host, $nas_legacy_ip } port $private_smb_port
-block in quick on wg0 proto { tcp udp } from $lando_phone to { $gaming_pc_wg, $gaming_pc_lan } port $comfy_ports
-pass  in quick on wg0 proto tcp from $lando_phone_priv to $nas_host port $private_smb_port keep state
-pass  in quick on wg0 proto tcp from $lando_phone_priv to $gaming_pc_wg port $comfy_ports keep state
-block in quick on wg0 from $lando_phone_priv
-```
-
-The files from before this are `/etc/pf.conf.bak-before-phone-private` and
-`/etc/hostname.wg0.bak-before-phone-private`.
+Both tunnels use a post-quantum preshared key, and each has an away and a home-LAN variant
+(see [Hairpin NAT Limitation](#hairpin-nat-limitation)). Android runs one tunnel at a
+time: switch to *private* for the share or ComfyUI. gaming-pc itself (10.10.0.2/.11) is
+untouched and still reaches everything. ComfyUI is enforced twice (pf, plus gaming-pc's
+`allowedSources`); the private share once (pf). The client config locations, the
+re-import recipe and the pf rules are in the private copy of this doc.
 
 ### Principia RPG (port 24565)
 
@@ -465,12 +416,12 @@ the same shape and probably the same problem.
 
 Our git server (`modules/nixos/homelab/forgejo.nix`, see [forgejo.md](forgejo.md)) runs on
 mini-server. Everyone uses **`http://192.168.1.76:3000`**. Unlike browser-puck/R62D, the
-VPN rule is limited to the `<git_peers>` table (lando's 10.10.0.2/.3/.11, Blaney's
+VPN rule is limited to the `<git_peers>` table (lando's 10.10.0.2/.3/.11/.20, Blaney's
 10.10.0.5/.17); every other restricted peer falls through to the `<restricted_peers>` block.
 
 ```
 forgejo_port = "3000"
-table <git_peers> { 10.10.0.2, 10.10.0.3, 10.10.0.5, 10.10.0.11, 10.10.0.17 }
+table <git_peers> { 10.10.0.2, 10.10.0.3, 10.10.0.5, 10.10.0.11, 10.10.0.17, 10.10.0.20 }
 pass in       on $ext_if proto tcp from $lan_net    to $nas_legacy_ip port $forgejo_port rdr-to $mini_server keep state
 pass in quick on wg0     proto tcp from <git_peers> to $nas_legacy_ip port $forgejo_port rdr-to $mini_server keep state
 ```
@@ -480,14 +431,14 @@ address to the table line in `pf.conf` (and to `openbsd-dotfiles`).
 
 ### Hairpin NAT Limitation
 
-The Spectrum router does not support hairpin NAT. Gaming-pc works around this with a static route: `68.184.198.204/32 via 192.168.1.189` (configured in `hosts/gaming-pc/networking.nix` via `networking.networkmanager.dispatcherScripts`). OpenBSD has matching rdr-to rules for this traffic.
+The Spectrum router does not support hairpin NAT. Gaming-pc works around this with a static route: `<wan-ip>/32 via 192.168.1.189` (the IP comes from the private repo's `values.nix`) (configured in `hosts/gaming-pc/networking.nix` via `networking.networkmanager.dispatcherScripts`). OpenBSD has matching rdr-to rules for this traffic.
 
 ## Wake-on-LAN
 
 ```bash
 ssh fw
-wake-gaming    # wakes gaming-pc (10:ff:e0:36:db:4b on 192.168.1.255)
-wake-optiplex  # wakes optiplex (e4:b9:7a:ed:67:8c on 192.168.100.255)
+wake-gaming    # wakes gaming-pc (broadcast on 192.168.1.255)
+wake-optiplex  # wakes optiplex (broadcast on 192.168.100.255)
 ```
 
 Aliases are in `~/.kshrc` on optiplex-fw. Requires `customConfig.networking.wakeOnLan` enabled in each NixOS host config.

@@ -54,9 +54,19 @@ in
         description = "The WireGuard server's public key.";
       };
       endpoint = mkOption {
-        type = types.str;
-        example = "68.184.198.204:51822";
-        description = "Server endpoint as host:port.";
+        type = types.nullOr types.str;
+        default = null;
+        example = "203.0.113.1:51822";
+        description = "Server endpoint as host:port. Leave null to use endpointSopsSecret.";
+      };
+      endpointSopsSecret = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "wg-endpoint";
+        description = ''
+          Name of a secret in sopsFile holding the endpoint (host:port). Keeps the home
+          address out of this public repo for hosts that cannot use the private one.
+        '';
       };
       allowedIPs = mkOption {
         type = types.str;
@@ -75,10 +85,21 @@ in
     # Client private key comes from sops (never in the Nix store). sops-nix renders it
     # into an env file that NetworkManager's ensureProfiles substitutes at activation,
     # so the key stays out of both the store and the plaintext NM keyfile on disk.
-    sops.secrets.${cfg.privateKeySopsSecret}.sopsFile = cfg.sopsFile;
+    sops.secrets = {
+      ${cfg.privateKeySopsSecret}.sopsFile = cfg.sopsFile;
+    } // optionalAttrs (cfg.peer.endpointSopsSecret != null) {
+      ${cfg.peer.endpointSopsSecret}.sopsFile = cfg.sopsFile;
+    };
 
     sops.templates."${cfg.connectionName}-wg.env".content =
-      "WG_PRIVATE_KEY=${config.sops.placeholder.${cfg.privateKeySopsSecret}}";
+      "WG_PRIVATE_KEY=${config.sops.placeholder.${cfg.privateKeySopsSecret}}\n"
+      + optionalString (cfg.peer.endpointSopsSecret != null)
+        "WG_ENDPOINT=${config.sops.placeholder.${cfg.peer.endpointSopsSecret}}\n";
+
+    assertions = [ {
+      assertion = (cfg.peer.endpoint == null) != (cfg.peer.endpointSopsSecret == null);
+      message = "wireguard.nmClient: set exactly one of peer.endpoint and peer.endpointSopsSecret.";
+    } ];
 
     # Declarative NetworkManager WireGuard connection. Because it's an NM profile, it
     # shows up in the KDE Plasma / GNOME network applet and can be toggled on/off by the
@@ -96,7 +117,8 @@ in
           private-key = "$WG_PRIVATE_KEY";
         };
         "wireguard-peer.${cfg.peer.publicKey}" = {
-          endpoint = cfg.peer.endpoint;
+          endpoint =
+            if cfg.peer.endpointSopsSecret != null then "$WG_ENDPOINT" else cfg.peer.endpoint;
           allowed-ips = cfg.peer.allowedIPs;
           persistent-keepalive = cfg.peer.persistentKeepalive;
         };

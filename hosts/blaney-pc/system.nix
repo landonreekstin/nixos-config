@@ -22,6 +22,11 @@
       theme = "hexa_retro";
     };
 
+    # TRANSITION (2026-12-19): secrets/blaney-pc*.yaml are still X25519 (SSH host key).
+    # Once its autoUpdate has generated /var/lib/sops-nix/key.pub and the files are
+    # re-encrypted to it (runbook 03), delete this line.
+    sops.legacySshKey = true;
+
   };
 
   # The case's power button must not power the machine off behind our back: this host runs a
