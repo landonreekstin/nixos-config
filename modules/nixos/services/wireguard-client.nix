@@ -48,8 +48,10 @@ in
       default = [];
       example = [ "192.168.1.76/32" ];
       description = ''
-        Extra routes added on the tunnel interface while it is up (either variant). A /32
-        for a home address wins over a same-numbered subnet on a foreign network.
+        Extra routes added on the away tunnel while it is up. A /32 for a home address wins
+        over a same-numbered subnet on a foreign network. Never on the home variant: at home
+        those addresses are on-link, and routing them through the tunnel makes replies to
+        LAN connections (e.g. ssh from gaming-pc) go out via the firewall, so they stall.
       '';
     };
 
@@ -120,7 +122,9 @@ in
     ip = "${pkgs.iproute2}/bin/ip";
     homeIface = "${cfg.interfaceName}-home";
     # One wg-quick interface. The home variant differs only in its endpoint.
-    mkIface = iface: endpoint: {
+    mkIface = iface: endpoint: let
+      awayRoutes = optionals (iface == cfg.interfaceName) cfg.routesViaTunnel;
+    in {
       address = [ cfg.address ];
       dns = cfg.dns;
       privateKeyFile = cfg.privateKeyFile;
@@ -135,8 +139,8 @@ in
       ];
       postUp = optional (endpoint == null && cfg.peer.endpointFile != null)
           "${pkgs.wireguard-tools}/bin/wg set ${iface} peer ${cfg.peer.publicKey} endpoint \"$(cat ${cfg.peer.endpointFile})\""
-        ++ map (r: "${ip} route add ${r} dev ${iface}") cfg.routesViaTunnel;
-      preDown = map (r: "${ip} route del ${r} dev ${iface} || true") cfg.routesViaTunnel;
+        ++ map (r: "${ip} route add ${r} dev ${iface}") awayRoutes;
+      preDown = map (r: "${ip} route del ${r} dev ${iface} || true") awayRoutes;
     };
     units = [ "wg-quick-${cfg.interfaceName}.service" ]
       ++ optional (cfg.peer.homeEndpoint != null) "wg-quick-${homeIface}.service";
