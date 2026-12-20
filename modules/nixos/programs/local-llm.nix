@@ -349,6 +349,17 @@ in
       description = "IPv4 addresses/CIDRs allowed to reach Open WebUI on `interfaces`.";
     };
 
+    remoteClients = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "192.168.100.103/32" ];
+      description = ''
+        Hosts allowed to call the Ollama API itself (port `ollamaPort`) on `interfaces`,
+        e.g. mini-server's Hermes agent (docs/hermes.md). Empty = Ollama stays bound to
+        127.0.0.1. Ollama still can't reach the internet; this only lets these hosts in.
+      '';
+    };
+
     corsAddresses = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -455,7 +466,9 @@ in
     services.ollama = {
       enable = true;
       package = ollamaPkg;
-      host = "127.0.0.1";
+      # All addresses only when another host calls the API (remoteClients); the firewall
+      # rules below and the IP filter still admit only those hosts, on `interfaces`.
+      host = if cfg.remoteClients == [ ] then "127.0.0.1" else "0.0.0.0";
       port = cfg.ollamaPort;
       # A static user so the models directory has a stable owner.
       user = "ollama";
@@ -507,7 +520,7 @@ in
       unitConfig.RequiresMountsFor = [ cfg.modelsDir ];
       serviceConfig = {
         IPAddressDeny = "any";
-        IPAddressAllow = [ "localhost" ];
+        IPAddressAllow = [ "localhost" ] ++ cfg.remoteClients;
       };
     };
 
@@ -619,6 +632,10 @@ in
       lib.concatMapStrings (src: ''
         iptables -A nixos-fw -i ${iface} -s ${src} -p tcp --dport ${webuiPort} -j nixos-fw-accept
       '') cfg.allowedSources
+      # The Ollama API itself, for remoteClients only (mini-server's Hermes, docs/hermes.md).
+      + lib.concatMapStrings (src: ''
+        iptables -A nixos-fw -i ${iface} -s ${src} -p tcp --dport ${ollamaPort} -j nixos-fw-accept
+      '') cfg.remoteClients
     ) cfg.interfaces;
 
     environment.systemPackages = [ ollamaPkg llmPull llmStatus ];

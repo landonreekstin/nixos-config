@@ -41,6 +41,7 @@ unlocked. Set by `localLlm.private.dir` in `hosts/gaming-pc/apps.nix`.
 |---|---|
 | gaming-pc itself | `http://localhost:8080` |
 | gaming-pc's roaming peer (10.10.0.2), lando's phone on its private tunnel (10.10.0.18) | `http://10.10.0.11:8080` (gaming-pc's `wg-nas` address) |
+| mini-server's Hermes agent (Ollama API only, not Open WebUI) | `http://10.10.0.11:11434`, arriving NATed as 10.10.0.1 (`localLlm.remoteClients`, see [hermes.md](hermes.md)) |
 | Main LAN, the phone's everyday tunnel, restricted VPN peers, anything else | blocked |
 
 This works the same way as [ComfyUI](comfyui.md#reaching-it): no `allowedTCPPorts`, just one

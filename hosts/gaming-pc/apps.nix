@@ -128,6 +128,10 @@
         interfaces = [ "wg-nas" ];
         allowedSources = [ "10.10.0.2/32" "10.10.0.18/32" ];
         corsAddresses = [ "10.10.0.11" ];   # wg-nas
+        # The Ollama API (not Open WebUI) for mini-server's Hermes agent. optiplex-fw NATs
+        # mini-server's calls to 10.10.0.11:11434 onto its own wg address 10.10.0.1, so they
+        # arrive inside wg-nas's existing allowed IPs (docs/hermes.md, "The brain").
+        remoteClients = [ "10.10.0.1/32" ];
         # Tags only (pull with llm-pull first); the first is opencode's default.
         opencode.models = [ "gpt-oss:20b" "qwen4:35b-a3b" "gemma4:26b" ];
       };
