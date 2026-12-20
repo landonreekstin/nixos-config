@@ -26,11 +26,13 @@ Hermes calls `http://10.10.0.11:11434/v1`, which is gaming-pc's wg-nas address
   unchanged. gaming-pc admits `10.10.0.1` to port 11434 on wg-nas only
   (`localLlm.remoteClients` in `hosts/gaming-pc/apps.nix`). It is not open on the LAN, and
   Ollama still has no internet.
-- **pf rules on optiplex-fw** (openbsd-dotfiles; `$srv_if` = the server-LAN interface):
+- **pf on optiplex-fw** needs only the NAT. The server LAN may already pass in, and anything
+  may pass out on wg0. Added 2026-12-20 (backup `/etc/pf.conf.bak-before-hermes`):
   ```
-  pass in  quick on $srv_if proto tcp from 192.168.100.103 to 10.10.0.11 port 11434
-  pass out quick on wg0     proto tcp from 192.168.100.103 to 10.10.0.11 port 11434 nat-to 10.10.0.1
+  match out on wg0 proto tcp from $mini_server to 10.10.0.11 port 11434 nat-to 10.10.0.1
   ```
+  Use the literal `10.10.0.1`, not `(wg0)`. Verified: mini-server gets `/api/version`, while the
+  NAS (same subnet, not NATed) and mini-server → Open WebUI (8080) time out.
 - **When gaming-pc is off,** the firewall drops the packets silently, so the first answer waits
   out Hermes' connect timeout (up to 60 s) before falling back. While gaming-pc is gaming, a
   large model may also spill to RAM and get slow.
@@ -75,7 +77,7 @@ injection, not against a hostile model. Don't enable YOLO mode, and keep group c
    fails mini-server's rebuild,** so add it before the branch is rebuilt there.
    Do not use `EMAIL_*` names. Those switch on Hermes' email *gateway*, which polls the whole
    inbox for commands.
-2. **pf rules** on optiplex-fw (above). Check them from mini-server:
+2. **pf NAT rule** on optiplex-fw (above; done 2026-12-20). Check it from mini-server:
    `curl -s http://10.10.0.11:11434/api/version`.
 3. **Rebuild mini-server**, then pull the fallback: `hermes-llm-pull qwen3:4b`.
 4. **Link Signal:** `hermes-signal-link` on mini-server prints a QR code. Scan it from the
