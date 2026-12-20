@@ -355,7 +355,7 @@ in
         type = types.listOf types.str;
         default = [
           "/etc/ssh/ssh_host_*_key" "/root/.ssh/authorized_keys" "/home/*/.ssh/authorized_keys"
-          "/home/*/.config/sops/age/keys.txt"
+          "/home/*/.config/sops/age/keys.txt" "/var/lib/sops-nix/key.txt"
         ];
         description = "Files (globs allowed) that should never change: alert on any change, appearance or removal.";
       };

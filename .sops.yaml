@@ -1,80 +1,15 @@
+# Recipients for the sops files that stay in this PUBLIC repo: hosts that cannot use lando's
+# private repo (blaney-pc, atl-mini-pc). Everyone else's secrets are in lando/nixos-private.
+# Publishing these files is safe only while every recipient is a post-quantum age1pq1… key.
+# TRANSITION (2026-12-19): blaney-pc and lando are still X25519 until blaney-pc has its PQ key.
 keys:
-  # Personal admin key (asus-laptop, generated 2026-03-20)
-  # Stored at ~/.config/sops/age/keys.txt
   - &lando age1vnc3fnww3q9m9zau3ew8t0uzqfa9gp3w4za7y46rt5wu9xvrqggqcj8pfm
-
-  # Per-host keys (derived from SSH host ed25519 keys via ssh-to-age)
-  # Run: ssh-keyscan -t ed25519 <host> | ssh-to-age
-  # Or on host: cat /etc/ssh/ssh_host_ed25519_key.pub | ssh-to-age
-  - &asus-laptop age142cejz500hknyqzq4zgqu83hmc0jeugjypmuxruxfe7962z9pcyqmp6853
-  # TODO: fill in after visiting each machine
-  - &gaming-pc age17fzlyzfpd645tpg4e8a6drwpswnpmcnas872lhjatz8r6dxy435q357lg6
-  - &optiplex age1PLACEHOLDER_optiplex
   - &blaney-pc age10zcfv4gcvlc42wqyp4cjt8ckym4rghuwfzrr9yf57gcesjn0napqykkk6y
-  - &justus-pc age1PLACEHOLDER_justus-pc
-  - &asus-m15 age1PLACEHOLDER_asus-m15
-  - &atl-mini-pc age1PLACEHOLDER_atl-mini-pc
-  - &optiplex-nas age1zngsf2yrpft0uhcs3wrac3raqw2ykwna066z5wvecamaczr77yzsfe8k6n
-  - &mini-server age1x3zk4djdjyqz4gem4s877s9vcg9pq9266383vdqpthmtuvhqgu4qsufc5z
 
 creation_rules:
-  # Host-specific secrets: readable by that host + admin
-  - path_regex: secrets/asus-laptop\.yaml$
-    key_groups:
-      - age: [*asus-laptop, *lando]
-
-  - path_regex: secrets/gaming-pc\.yaml$
-    key_groups:
-      - age: [*gaming-pc, *lando]
-
-  - path_regex: secrets/optiplex\.yaml$
-    key_groups:
-      - age: [*optiplex, *lando]
-
   - path_regex: secrets/blaney-pc(-admin|-forgejo)?\.yaml$
-    key_groups:
-      - age: [*blaney-pc, *lando]
+    key_groups: [ { age: [*blaney-pc, *lando] } ]
 
-  - path_regex: secrets/justus-pc\.yaml$
-    key_groups:
-      - age: [*justus-pc, *lando]
-
-  # Wi-Fi + homelab VPN key. The atl-mini-pc anchor above is a placeholder until mom sends
-  # /etc/ssh/ssh_host_ed25519_key.pub (docs/hosts/atl-mini-pc.md).
-  - path_regex: secrets/atl-mini-pc\.yaml$
-    key_groups:
-      - age: [*atl-mini-pc, *lando]
-
-  # Repo password for mini-server's offsite restic copy to atl-mini-pc. Own file so it can be
-  # created with public keys only. The same password is in the offline kit (admin key).
-  - path_regex: secrets/mini-server-offsite\.yaml$
-    key_groups:
-      - age: [*mini-server, *lando]
-
-  - path_regex: secrets/asus-m15\.yaml$
-    key_groups:
-      - age: [*asus-m15, *lando]
-
-  - path_regex: secrets/atl-mini-pc\.yaml$
-    key_groups:
-      - age: [*atl-mini-pc, *lando]
-
-  - path_regex: secrets/optiplex-nas\.yaml$
-    key_groups:
-      - age: [*optiplex-nas, *lando]
-
-  - path_regex: secrets/mini-server\.yaml$
-    key_groups:
-      - age: [*mini-server, *lando]
-
-  # Common secrets readable by hosts with real age keys + admin
-  # Add placeholder hosts here once their keys are filled in, then run:
-  #   sops updatekeys secrets/common.yaml
-  - path_regex: secrets/common\.yaml$
-    key_groups:
-      - age:
-          - *lando
-          - *asus-laptop
-          - *gaming-pc
-          - *optiplex-nas
-          - *mini-server
+  # atl-mini-pc: add `&atl-mini-pc` (its /var/lib/sops-nix/key.pub, after its first rebuild)
+  # and a rule for secrets/atl-mini-pc\.yaml (wg-homelab-key, wg-endpoint, wifi-env).
+  # See docs/hosts/atl-mini-pc.md.

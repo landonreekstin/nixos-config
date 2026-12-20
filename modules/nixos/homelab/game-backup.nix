@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/game-backup.nix
-{ config, lib, ... }:
+{ config, lib, private, ... }:
 
 let
   cfg = config.customConfig.homelab.gameBackup;
@@ -18,7 +18,7 @@ in
       description = "Path to file containing the restic repository password.";
     };
 
-    # Second copy, OFFSITE: mom's atl-mini-pc, over the homelab VPN, into a rest-server in
+    # Second copy, OFFSITE: atl-mini-pc, over the homelab VPN, into a rest-server in
     # append-only mode (Homelab 2.0 doc, Stage 0: "small restic backup of irreplaceable
     # files to atl-mini-pc"). Same paths as the NAS job above.
     offsite = {
@@ -33,7 +33,7 @@ in
 
   config = lib.mkIf cfg.enable {
     sops.secrets."restic-password" = {
-      sopsFile = ../../../secrets/mini-server.yaml;
+      sopsFile = private.secret "mini-server";
     };
 
     services.restic.backups.mini-server = {
@@ -74,7 +74,7 @@ in
     # beside the admin age key, because recovering from the age key's loss is what this
     # copy is for, and a password only sops can open would be locked inside the same loss.
     sops.secrets."restic-offsite-password" = lib.mkIf cfg.offsite.enable {
-      sopsFile = ../../../secrets/mini-server-offsite.yaml;
+      sopsFile = private.secret "mini-server-offsite";
     };
 
     services.restic.backups.offsite = lib.mkIf cfg.offsite.enable {

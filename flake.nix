@@ -68,6 +68,14 @@
       url = "github:landonreekstin/article2pod";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # lando's private config (sops files, network addressing). This points at an in-repo
+    # stub so the public flake evaluates for anyone; lando's hosts override it with their
+    # checkout of the real repo. See modules/nixos/common/private.nix.
+    private = {
+      url = "path:./private-stub";
+      flake = false;
+    };
   };
 
   outputs = { self, nixpkgs, nixpkgs-unstable, disko, nixos-hardware, home-manager, plasma-manager, nixos-vscode-server, nix-flatpak, ... }@inputs:
@@ -111,7 +119,15 @@
           self.nixosConfigurations);
 
       # Define specialArgs once to pass to all hosts
-      specialArgs = { inherit inputs unstablePkgs; };
+      # `private`: the private input (or its stub), see modules/nixos/common/private.nix.
+      private = let values = import "${inputs.private}/values.nix"; in {
+        inherit values;
+        isStub = values.isStub or false;
+        # A sops file kept in the private repo: private.secret "gaming-pc"
+        secret = name: "${inputs.private}/secrets/${name}.yaml";
+      };
+
+      specialArgs = { inherit inputs unstablePkgs private; };
     in
   {
     # Define NixOS configurations for each host
@@ -195,7 +211,7 @@
         ];
       };
 
-      # Configuration for Atlanta Mini PC
+      # Configuration for the off-site family mini PC
       atl-mini-pc = nixpkgs.lib.nixosSystem {
          specialArgs = specialArgs;
          modules = [

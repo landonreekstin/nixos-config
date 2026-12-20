@@ -43,16 +43,19 @@ sudo forgejo-admin user generate-access-token --username <u> --token-name <host>
 
 ## Clients: the `homelab` credential helper
 
-git reads each machine's token from a sops secret. `gamedev.forgejo.tokenFile`
-(`modules/nixos/development/gamedev.nix`) installs `git-credential-homelab`. It answers
-git's `get` with `gamedev.forgejo.user` (default: the host's user) and the token, and a
-clone uses it through `credential.helper = homelab`. No token goes in a URL or in
-`~/.git-credentials`.
+git reads each machine's token from a sops secret.
+`customConfig.services.forgejoClient.tokenFile` (`modules/nixos/services/forgejo-client.nix`)
+installs `git-credential-homelab`. It answers git's `get` with `forgejoClient.user`
+(default: the host's user) and the token, and a clone uses it through
+`credential.helper = homelab`. No token goes in a URL or in `~/.git-credentials`.
+`gamedev.forgejo.tokenFile` feeds the same helper, and so does
+`customConfig.private.forgejoToken` (on by default on hosts with `private.checkout`).
 
-| Host | Forgejo user | Secret |
-|---|---|---|
-| gaming-pc | `lando` | `forgejo-token` in `secrets/gaming-pc.yaml` |
-| blaney-pc | `insideabush` | `forgejo-token` in `secrets/blaney-pc-forgejo.yaml` |
+| Host | Forgejo user | Secret | Scope |
+|---|---|---|---|
+| gaming-pc | `lando` | `forgejo-token` in the private repo's `secrets/gaming-pc.yaml` | write:repository |
+| asus-laptop, optiplex-nas, mini-server | `lando` | `forgejo-token` in the private repo's `secrets/<host>.yaml` | read:repository (pulls `nixos-private`) |
+| blaney-pc | `insideabush` | `forgejo-token` in `secrets/blaney-pc-forgejo.yaml` | write:repository |
 
 blaney-pc's token is in its own file because adding a key to `blaney-pc.yaml` needs
 the admin age key (asus-laptop), while creating a new file only needs the recipients'
@@ -98,3 +101,33 @@ isn't needed for that flow.
    until step 5.
 5. **Delete GitHub** once Blaney has pushed from his moved clone (his commit shows on
    the server) and step 4 reported nothing left.
+
+## The private config repo (`lando/nixos-private`)
+
+The parts of nixos-config that can't be public (lando's hosts' sops files, the WAN IP, the
+full network doc) live in the private repo `lando/nixos-private`, cloned at
+`~/nixos-private` on gaming-pc, asus-laptop, optiplex-nas and mini-server. The public flake
+has a stub `private` input. `rebuild`, `update` and the weekly autoUpdate swap the clone in
+with `--override-input private git+file:///home/lando/nixos-private`, and refuse to
+activate if it is missing. See `private-stub/README.md`.
+
+- **Server-LAN hosts use `http://192.168.100.103:3000`** as the clone's remote. The
+  `192.168.1.76:3000` alias is only rdr'd for Main-LAN and VPN traffic, so it doesn't
+  answer from the server subnet.
+- Each host's clone has `credential.helper = ""` followed by `homelab`, so only the host's
+  own token is used.
+
+## Revoking a token
+
+`forgejo-admin` can create tokens but not delete them. Delete one in the web UI (the
+user's Settings → Applications), or on mini-server through the database:
+
+```bash
+sudo systemctl stop forgejo   # optional; sqlite tolerates a single write
+sudo -u forgejo sqlite3 /var/lib/forgejo/data/forgejo.db \
+  "SELECT id, name FROM access_token;"            # find it
+sudo -u forgejo sqlite3 /var/lib/forgejo/data/forgejo.db \
+  "DELETE FROM access_token WHERE id = <id>;"
+```
+
+`sqlite3` is not in mini-server's PATH: `nix shell nixpkgs#sqlite` first.

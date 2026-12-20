@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/game-servers.nix
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, private, ... }:
 
 let
   cfg = config.customConfig.homelab.gameServers;
@@ -115,10 +115,10 @@ in
     virtualisation.oci-containers.backend = "docker";
 
     sops.secrets."minecraft-survival-rcon" = lib.mkIf cfg.minecraftSurvival.enable {
-      sopsFile = ../../../secrets/mini-server.yaml;
+      sopsFile = private.secret "mini-server";
     };
     sops.secrets."minecraft-minigames-rcon" = lib.mkIf cfg.minecraftMinigames.enable {
-      sopsFile = ../../../secrets/mini-server.yaml;
+      sopsFile = private.secret "mini-server";
     };
 
     systemd.tmpfiles.rules = [

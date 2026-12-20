@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/vaultwarden.nix
-{ config, lib, ... }:
+{ config, lib, private, ... }:
 
 let
   cfg = config.customConfig.homelab.vaultwarden;
@@ -16,7 +16,7 @@ in
 
   config = lib.mkIf cfg.enable {
     sops.secrets."vaultwarden-admin-token" = {
-      sopsFile = ../../../secrets/mini-server.yaml;
+      sopsFile = private.secret "mini-server";
     };
 
     services.vaultwarden = {

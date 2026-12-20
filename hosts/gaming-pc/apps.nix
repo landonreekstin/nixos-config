@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/gaming-pc/apps.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 {
   customConfig = {
@@ -285,7 +285,9 @@
 
           for host in $HOSTS; do
             echo "==> [$host] evaluating..."
+            # The real private repo, so lando's hosts build what they will actually run.
             drv=$(NIXPKGS_ALLOW_UNFREE=1 nix eval --impure --raw \
+              --override-input private git+file:///home/lando/nixos-private \
               "$FLAKE#nixosConfigurations.$host.config.system.build.toplevel" 2>/dev/null) || {
               echo "    SKIP: eval failed for $host"
               continue
@@ -373,12 +375,12 @@
   # Consumed by customConfig.homeManager.browser.firefox.personal.bookmarks.secrets.
   sops.secrets = {
     browser-dashboard-token = {
-      sopsFile = ../../secrets/gaming-pc.yaml;
+      sopsFile = private.secret "gaming-pc";
       owner = config.customConfig.user.name;
       mode = "0400";
     };
     browser-reader-hash = {
-      sopsFile = ../../secrets/gaming-pc.yaml;
+      sopsFile = private.secret "gaming-pc";
       owner = config.customConfig.user.name;
       mode = "0400";
     };

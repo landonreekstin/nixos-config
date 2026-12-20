@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/flake-updater.nix
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, private, ... }:
 
 let
   cfg = config.customConfig.homelab.flakeUpdater;
@@ -689,7 +689,7 @@ in
     environment.systemPackages = [ pkgs.gh ];
 
     sops.secrets."github-token" = {
-      sopsFile = ../../../secrets/common.yaml;
+      sopsFile = private.secret "common";
       owner = cfg.gitUser;
     };
 

@@ -4,7 +4,7 @@
 live; the optional Samba section at the end was deliberately not built. What remains is
 putting a payload in the drop — see "Afterwards".
 
-**Why:** restricted VPN peers (Blaney, Chris, …) have no way to receive a file from the
+**Why:** restricted VPN peers (Blaney, friends, …) have no way to receive a file from the
 homelab. The immediate need is ~15 GB of MW2 game files for
 [mw2-iw4x-source.md](mw2-iw4x-source.md) reaching **blaney-pc, which is in another state**
 — so a USB drive is not an option and everything has to cross the WAN. The general shape,

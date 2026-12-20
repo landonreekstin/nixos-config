@@ -46,6 +46,12 @@ let
   sinkMappings = customConfig.desktop.hyprland.audioSinkMappings;
 
   vpnInterface = customConfig.services.wireguard.client.interfaceName;
+  vpnHomeEndpoint = customConfig.services.wireguard.client.peer.homeEndpoint;
+  vpnAwayUnit = "wg-quick-${vpnInterface}.service";
+  vpnHomeUnit = if vpnHomeEndpoint == null then null else "wg-quick-${vpnInterface}-home.service";
+  vpnHomeHost = if vpnHomeEndpoint == null then "" else lib.head (lib.splitString ":" vpnHomeEndpoint);
+  # With userToggle, polkit lets the user manage the units directly; otherwise ask.
+  vpnCtl = if customConfig.services.wireguard.client.userToggle then "" else "pkexec";
 
   # Shell case statements for sink name|description|device → icon/class, Nix-interpolated at build time
   # Match patterns can target the sink name (e.g. "pro-output-7"), the description, or the
@@ -197,18 +203,31 @@ let
   '';
 
   vpnStatusScript = pkgs.writeShellScript "waybar-vpn-status" ''
-    if systemctl is-active --quiet wg-quick-${vpnInterface}.service; then
-      printf '{"text":"VPN ON","class":"active","tooltip":"WireGuard active — click to disconnect"}'
+    if systemctl is-active --quiet ${vpnAwayUnit}; then
+      printf '{"text":"VPN ON","class":"active","tooltip":"WireGuard active (away tunnel) — click to disconnect"}'
+    elif ${if vpnHomeUnit == null then "false" else "systemctl is-active --quiet ${vpnHomeUnit}"}; then
+      printf '{"text":"VPN HOME","class":"active","tooltip":"WireGuard active (home-LAN tunnel) — click to disconnect"}'
     else
       printf '{"text":"VPN OFF","class":"inactive","tooltip":"WireGuard inactive — click to connect"}'
     fi
   '';
 
+  # Click: stop whichever tunnel is up; otherwise start one. With a home variant, pick it
+  # when the firewall's LAN address is on-link here and answers (we're at home); the WAN
+  # endpoint can't be reached from inside, the router doesn't hairpin.
   vpnToggleScript = pkgs.writeShellScript "waybar-vpn-toggle" ''
-    if systemctl is-active --quiet wg-quick-${vpnInterface}.service; then
-      pkexec systemctl stop wg-quick-${vpnInterface}.service
+    ctl() { ${vpnCtl} systemctl "$@"; }
+    if systemctl is-active --quiet ${vpnAwayUnit}; then
+      ctl stop ${vpnAwayUnit}
+    ${lib.optionalString (vpnHomeUnit != null) ''
+    elif systemctl is-active --quiet ${vpnHomeUnit}; then
+      ctl stop ${vpnHomeUnit}
+    elif ! ${pkgs.iproute2}/bin/ip -4 route get ${vpnHomeHost} 2>/dev/null | grep -q ' via ' \
+         && ${pkgs.iputils}/bin/ping -c1 -W1 -q ${vpnHomeHost} >/dev/null 2>&1; then
+      ctl start ${vpnHomeUnit}
+    ''}
     else
-      pkexec systemctl start wg-quick-${vpnInterface}.service
+      ctl start ${vpnAwayUnit}
     fi
     pkill -RTMIN+9 waybar
   '';

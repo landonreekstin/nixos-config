@@ -120,6 +120,12 @@ in
   config = lib.mkIf cfg.enable {
 
     # ── Secrets ──────────────────────────────────────────────────────────────
+    # ROTATING this token is not just a sops change: the app copies it into its DB
+    # (`users` row `lando`) once, with INSERT OR IGNORE, and checks requests against the
+    # DB. After changing the secret, also run on the NAS
+    #   sudo sqlite3 /var/lib/article2pod/db.sqlite \
+    #     "UPDATE users SET token='<new>' WHERE username='lando';"
+    # and restart article2pod-api, or the new token gets 403. Then re-add the podcast feed.
     sops.secrets."article2pod-token" = {
       mode  = "0440";
       group = "users";
