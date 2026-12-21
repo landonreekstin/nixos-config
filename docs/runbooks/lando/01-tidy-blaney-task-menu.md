@@ -14,7 +14,7 @@ lando removes runbooks. Blaney asked for this on 2026-11-03.
      regularly (Glade, R62D, VibeNote).
    - `docs/runbooks/blaney/10-publish-glade-update.md`: Glade now comes from
      `cblaney00/glade` rather than a `src/` tree in this repo.
-2. Delete the confirmed ones, and tick the `vibe` item in `TASKS.md` if 06 goes.
+2. Delete the confirmed ones, and mark the `vibe-in-person` task done on the task board if 06 goes.
 3. Delete this runbook in the same change.
 
 **Done when:** those tasks no longer appear in `git ls-tree --name-only origin/main docs/runbooks/blaney/`,
