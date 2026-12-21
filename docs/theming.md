@@ -29,8 +29,9 @@ without compiling anything.
 
 **The supported Windows 7 route is `customConfig.homeManager.themes.xfce = "windows7"`**
 (`modules/{nixos,home-manager}/themes/windows7-xfce/`), which is what blaney-pc and
-gaming-pc's XFCE session run. It extracts images and sounds from the same upstream repo
-(pinned separately at 6.3.4) and compiles nothing.
+gaming-pc's XFCE session run. It compiles nothing and fetches nothing from that upstream
+repo: the two files it borrows from AeroThemePlasma 6.3.4 (the aero-drop cursor and the
+Start orb) are kept in `modules/nixos/themes/windows7-xfce/assets/`.
 
 If you do re-enable `windows7-alt` on a host, restore the aero target list in
 `.github/workflows/check.yml` at the same time — otherwise nothing will build it until a
