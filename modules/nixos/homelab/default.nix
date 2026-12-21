@@ -36,6 +36,8 @@
     ./r62d.nix
     ./forgejo.nix
     ./hermes.nix
+    ./hermes-sandbox.nix
+    ./hermes-calendar.nix
     ./signal-calendar.nix
     ./game-backup.nix
     ./private-backup.nix

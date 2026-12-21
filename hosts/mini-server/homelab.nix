@@ -94,6 +94,9 @@
 
     # Always-on assistant (Signal, Gmail, calendar) on the local LLMs: docs/hermes.md
     hermes.enable = true;
+    # Its terminal in a rootless podman container, and read-only access to the calendar.
+    hermes.sandbox.enable = true;
+    hermes.calendar.enable = true;
 
     # Plans in Signal chats proposed in Note to Self, added to Radicale on a thumbs-up:
     # docs/signal-calendar.md
