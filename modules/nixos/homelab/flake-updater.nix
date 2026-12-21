@@ -43,6 +43,9 @@ let
     SYNC_WT="$HOME/.cache/flake-updater-sync"
 
     export GH_TOKEN=$(cat "${cfg.githubTokenFile}")
+    # Authenticate nix's github: fetches too. The NAS shares a Mullvad exit IP, so the
+    # unauthenticated 60/h API limit is often already spent (2026-W52 crash: HTTP 403).
+    export NIX_CONFIG="access-tokens = github.com=''${GH_TOKEN}"
     export GIT_SSH_COMMAND="ssh -i /home/${cfg.gitUser}/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
 
     cd "${cfg.repoDir}"
