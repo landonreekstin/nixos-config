@@ -80,6 +80,7 @@ let
     };
   };
   imageRef = "localhost/hermes-sandbox:${image.imageTag}";
+  outputDir = "${stateDir}/.hermes/cache/documents";
 
   podman = config.virtualisation.podman.package;
 
@@ -147,9 +148,13 @@ in
         docker_image = imageRef;
         # The workspace bind: commands keep a persistent /workspace, and approvals stay on.
         docker_mount_cwd_to_workspace = true;
-        docker_volumes = cfg.mounts;
+        # /output is where the sandbox leaves files for lando. Signal attachments are sent
+        # by the gateway on the host, so a path only the container sees can't be delivered.
+        docker_volumes = [ "${outputDir}:/output" ] ++ cfg.mounts;
       };
     };
+
+    systemd.tmpfiles.rules = [ "d ${outputDir} 0750 hermes hermes - -" ];
 
     systemd.services.hermes-agent = {
       path = [ podman ];

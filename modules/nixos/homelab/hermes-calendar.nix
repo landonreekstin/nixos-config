@@ -58,8 +58,7 @@ let
     readonly = True
   '') cfg.calendars + ''
 
-    [default]
-    default_calendar = ${lib.head cfg.calendars}
+    # No [default] default_calendar: khal refuses a readonly one, and nothing here writes.
 
     [locale]
     local_timezone = ${config.time.timeZone}
@@ -120,7 +119,7 @@ in
       default = [ "personal" ];
       description = ''
         Radicale collection ids under the owner (https://cal.lan/<owner>/<id>/) that Hermes
-        may read. The first one is khal's default.
+        may read.
       '';
     };
   };
