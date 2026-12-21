@@ -191,6 +191,20 @@ let
       back to. A project with no GitHub repo is not backed up anywhere, so an uncommitted
       mistake is just gone.
 
+    ## Shared learnings: his projects learn from each other
+
+    `../SHARED-LEARNINGS.md` (beside this file, not managed by Nix, editable) collects what
+    every one of his apps and games has learned: his taste, feedback loops, testing tricks,
+    speed fixes and traps. His ask (2026-12-20): every project checks it and adds to it.
+
+    - Read it (or grep it) before building something new or solving a problem another
+      project may already have solved.
+    - When you learn something another project could use, add one or two lines under the
+      right heading, ending with the project and date. Nothing private in it.
+    - Each project keeps its crosscheck in `docs/shared-learnings-check.md`: when it read the
+      notebook, what it will do better, and at least 5 things learned from the others. A new
+      project writes one once it has its own `CLAUDE.md`.
+
     ## Where his app's code is allowed to live
 
     His app's source code — anything that is not Nix — lives in exactly one of two places:
