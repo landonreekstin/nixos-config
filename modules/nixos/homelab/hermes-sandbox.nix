@@ -97,6 +97,10 @@ let
   # same namespaces as the gateway's later runs.
   loadImage = pkgs.writeShellScript "hermes-sandbox-load" ''
     set -eu
+    # Stop any pause process left from an earlier start. Containers join its namespaces,
+    # and a stale one holds the old instance's PrivateTmp, so every run then dies in pasta
+    # ("Failed to mount empty tmpfs for pivot_root").
+    ${podman}/bin/podman system migrate || true
     if ! ${podman}/bin/podman image exists ${imageRef}; then
       echo "loading ${imageRef}"
       ${image} | ${podman}/bin/podman load
@@ -158,6 +162,10 @@ in
 
     systemd.services.hermes-agent = {
       path = [ podman ];
+      # Also in the unit, not only in Hermes' .env (where services.hermes-agent.environment
+      # goes): ExecStartPre's podman must use cgroupfs too. With the default systemd manager
+      # it moves the pause process into the user session, where it outlives restarts.
+      environment.CONTAINERS_CONF_OVERRIDE = "${containersConf}";
       serviceConfig = {
         ExecStartPre = [ "${loadImage}" ];
         PrivateDevices = lib.mkForce false;
