@@ -40,6 +40,18 @@ in
         mDNS (UDP 5353) is opened separately by services.avahi.openFirewall.
       '';
     };
+
+    interfaces = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "enp8s0" ];
+      description = ''
+        Interfaces the AirPlay ports are opened on. Empty means all of them. Set it to
+        the LAN interface so a VPN tunnel never reaches the receiver (security audit
+        L2). Bonjour (avahi) stays on every interface: other things on the host, such
+        as USB-gadget boards, resolve `.local` names through it.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -57,9 +69,16 @@ in
       nssmdns4 = true;
     };
 
-    networking.firewall = lib.mkIf cfg.openFirewall {
-      allowedTCPPorts = [ 7000 7001 7100 ];
-      allowedUDPPorts = [ 6000 6001 7011 ];
-    };
+    networking.firewall = lib.mkIf cfg.openFirewall (
+      if cfg.interfaces == [ ] then {
+        allowedTCPPorts = [ 7000 7001 7100 ];
+        allowedUDPPorts = [ 6000 6001 7011 ];
+      } else {
+        interfaces = lib.genAttrs cfg.interfaces (_: {
+          allowedTCPPorts = [ 7000 7001 7100 ];
+          allowedUDPPorts = [ 6000 6001 7011 ];
+        });
+      }
+    );
   };
 }

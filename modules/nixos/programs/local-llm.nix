@@ -49,6 +49,17 @@ let
   webuiPort = toString cfg.webuiPort;
   ollamaPort = toString cfg.ollamaPort;
 
+  # mcp-nixos (nixpkgs/NixOS/home-manager lookups, the same server Claude Code has) runs
+  # as its own localhost HTTP service, OUTSIDE the sandbox: it needs the network
+  # (search.nixos.org, NixHub, the wiki), opencode doesn't. Only the lookup terms the
+  # model sends it leave the machine.
+  nixosMcp = cfg.opencode.nixosMcp;
+  useNixosMcp = cfg.opencode.enable && nixosMcp.enable;
+  nixosMcpPort = toString nixosMcp.port;
+
+  # localhost ports bridged into the offline sandbox, one unix socket each.
+  bridgedPorts = [ ollamaPort ] ++ lib.optional useNixosMcp nixosMcpPort;
+
   # Newest Ollama we can get: new model architectures (Qwen4 needs 0.40.21+) land in
   # Ollama long before the stable channel picks them up. inputs.nixpkgs-ollama is a
   # floor; nixpkgs-unstable wins once it is at least as new.
@@ -160,21 +171,31 @@ let
         exec bwrap "''${bw[@]}" --share-net ${opencodePkg}/bin/opencode "''${args[@]}"
       fi
 
-      # No network: bridge Ollama in through a unix socket.
+      # No network: bridge Ollama (and mcp-nixos) in, one unix socket per localhost port.
+      ports=(${lib.escapeShellArgs bridgedPorts})
       bridge=$(mktemp -d)
-      socat "UNIX-LISTEN:$bridge/ollama.sock,fork" "TCP:127.0.0.1:${ollamaPort}" 2>/dev/null &
-      socat_pid=$!
-      trap 'kill "$socat_pid" 2>/dev/null; rm -rf "$bridge"' EXIT
-      for _ in $(seq 1 50); do [ -S "$bridge/ollama.sock" ] && break; sleep 0.05; done
+      socat_pids=()
+      trap 'kill "''${socat_pids[@]}" 2>/dev/null; rm -rf "$bridge"' EXIT
+      for port in "''${ports[@]}"; do
+        socat "UNIX-LISTEN:$bridge/$port.sock,fork" "TCP:127.0.0.1:$port" 2>/dev/null &
+        socat_pids+=("$!")
+      done
+      for port in "''${ports[@]}"; do
+        for _ in $(seq 1 50); do [ -S "$bridge/$port.sock" ] && break; sleep 0.05; done
+      done
 
-      echo "opencode: sandboxed, network OFF (only Ollama; --net to allow), project: $proj" >&2
+      echo "opencode: sandboxed, network OFF (only Ollama${lib.optionalString useNixosMcp " + mcp-nixos"}; --net to allow), project: $proj" >&2
       bwrap "''${bw[@]}" --bind "$bridge" /run/ollama-bridge \
         ${pkgs.bash}/bin/bash -c '
-          ${pkgs.socat}/bin/socat TCP-LISTEN:${ollamaPort},bind=127.0.0.1,reuseaddr,fork \
-            UNIX-CONNECT:/run/ollama-bridge/ollama.sock &
-          for _ in $(seq 1 50); do
-            (exec 3<>/dev/tcp/127.0.0.1/${ollamaPort}) 2>/dev/null && break
-            sleep 0.05
+          for port in ${lib.concatStringsSep " " bridgedPorts}; do
+            ${pkgs.socat}/bin/socat TCP-LISTEN:$port,bind=127.0.0.1,reuseaddr,fork \
+              UNIX-CONNECT:/run/ollama-bridge/$port.sock &
+          done
+          for port in ${lib.concatStringsSep " " bridgedPorts}; do
+            for _ in $(seq 1 50); do
+              (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break
+              sleep 0.05
+            done
           done
           ${opencodePkg}/bin/opencode "$@"
         ' opencode "''${args[@]}"
@@ -328,6 +349,17 @@ in
       description = "IPv4 addresses/CIDRs allowed to reach Open WebUI on `interfaces`.";
     };
 
+    remoteClients = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "192.168.100.103/32" ];
+      description = ''
+        Hosts allowed to call the Ollama API itself (port `ollamaPort`) on `interfaces`,
+        e.g. mini-server's Hermes agent (docs/hermes.md). Empty = Ollama stays bound to
+        127.0.0.1. Ollama still can't reach the internet; this only lets these hosts in.
+      '';
+    };
+
     corsAddresses = mkOption {
       type = types.listOf types.str;
       default = [ ];
@@ -405,6 +437,23 @@ in
           else, and every file edit, asks first.
         '';
       };
+      nixosMcp = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Give opencode the mcp-nixos MCP server (nixpkgs packages, NixOS/home-manager
+            options, the wiki), run as a localhost-only HTTP service and bridged into the
+            sandbox. It queries search.nixos.org, NixHub and the NixOS wiki, so the lookup
+            terms the model sends it leave the machine (never chats).
+          '';
+        };
+        port = mkOption {
+          type = types.port;
+          default = 8765;
+          description = "localhost port of the mcp-nixos HTTP service.";
+        };
+      };
     };
   };
 
@@ -417,7 +466,9 @@ in
     services.ollama = {
       enable = true;
       package = ollamaPkg;
-      host = "127.0.0.1";
+      # All addresses only when another host calls the API (remoteClients); the firewall
+      # rules below and the IP filter still admit only those hosts, on `interfaces`.
+      host = if cfg.remoteClients == [ ] then "127.0.0.1" else "0.0.0.0";
       port = cfg.ollamaPort;
       # A static user so the models directory has a stable owner.
       user = "ollama";
@@ -434,11 +485,42 @@ in
       };
     };
 
+    systemd.services.mcp-nixos = lib.mkIf useNixosMcp {
+      description = "mcp-nixos MCP server for opencode (localhost HTTP)";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+      environment = {
+        MCP_NIXOS_TRANSPORT = "http";
+        MCP_NIXOS_HOST = "127.0.0.1";
+        MCP_NIXOS_PORT = nixosMcpPort;
+        MCP_NIXOS_PATH = "/mcp";
+        MCP_NIXOS_STATELESS_HTTP = "1";
+        HOME = "/var/cache/mcp-nixos";
+        XDG_CACHE_HOME = "/var/cache/mcp-nixos";
+      };
+      serviceConfig = {
+        ExecStart = "${pkgs.mcp-nixos}/bin/mcp-nixos";
+        Restart = "on-failure";
+        DynamicUser = true;
+        CacheDirectory = "mcp-nixos";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        NoNewPrivileges = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+      };
+    };
+
     systemd.services.ollama = {
       unitConfig.RequiresMountsFor = [ cfg.modelsDir ];
       serviceConfig = {
         IPAddressDeny = "any";
-        IPAddressAllow = [ "localhost" ];
+        IPAddressAllow = [ "localhost" ] ++ cfg.remoteClients;
       };
     };
 
@@ -550,6 +632,10 @@ in
       lib.concatMapStrings (src: ''
         iptables -A nixos-fw -i ${iface} -s ${src} -p tcp --dport ${webuiPort} -j nixos-fw-accept
       '') cfg.allowedSources
+      # The Ollama API itself, for remoteClients only (mini-server's Hermes, docs/hermes.md).
+      + lib.concatMapStrings (src: ''
+        iptables -A nixos-fw -i ${iface} -s ${src} -p tcp --dport ${ollamaPort} -j nixos-fw-accept
+      '') cfg.remoteClients
     ) cfg.interfaces;
 
     environment.systemPackages = [ ollamaPkg llmPull llmStatus ];
@@ -621,6 +707,12 @@ in
               name = "Ollama (local)";
               options.baseURL = "http://127.0.0.1:${ollamaPort}/v1";
               models = opencodeModels;
+            };
+          } // lib.optionalAttrs useNixosMcp {
+            mcp.nixos = {
+              type = "remote";
+              url = "http://127.0.0.1:${nixosMcpPort}/mcp";
+              enabled = true;
             };
           } // lib.optionalAttrs (cfg.opencode.models != [ ]) {
             model = "ollama/${builtins.head cfg.opencode.models}";

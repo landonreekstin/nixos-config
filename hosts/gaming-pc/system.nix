@@ -35,4 +35,8 @@
     };
 
   };
+
+  # Shorter sudo grace period than the 30 minutes set for every host in
+  # common/system-tweaks.nix: sudo keeps the last timestamp_timeout it reads.
+  security.sudo.extraConfig = lib.mkAfter "Defaults timestamp_timeout=5";
 }

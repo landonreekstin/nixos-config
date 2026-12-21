@@ -86,6 +86,11 @@ in
       Service = {
         Type = "oneshot";
         ExecStart = "${updateRebuildScript}";
+        # A user service has no terminal, so sudo (inside `rebuild`) asks for the
+        # password through this dialog instead. There is deliberately no NOPASSWD rule:
+        # passwordless rebuild from a user-writable flake is root for anything running
+        # as the user.
+        Environment = [ "SUDO_ASKPASS=${pkgs.lxqt.lxqt-openssh-askpass}/bin/lxqt-openssh-askpass" ];
       };
     };
 

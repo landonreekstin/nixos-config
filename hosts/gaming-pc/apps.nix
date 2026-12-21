@@ -50,8 +50,16 @@
       # must be set alongside the package. It used to be installed via
       # packages.homeManager; the role owns the install now, so it is not listed
       # in both places.
+      #
+      # ungoogled-chromium blocks Web Store downloads, so the ExtensionInstallForcelist
+      # policy that installs Bitwarden in Brave cannot work here. This flag makes an
+      # extension's .crx link offer to install instead, which is how Bitwarden and
+      # Chromium Web Store (which keeps extensions updated) were installed by hand.
+      # See docs/browsers.md.
       programs.browserAlt = {
-        package = pkgs.ungoogled-chromium;
+        package = pkgs.ungoogled-chromium.override {
+          commandLineArgs = "--extension-mime-request-handling=always-prompt-for-install";
+        };
         exe = "chromium";
       };
 
@@ -120,6 +128,10 @@
         interfaces = [ "wg-nas" ];
         allowedSources = [ "10.10.0.2/32" "10.10.0.18/32" ];
         corsAddresses = [ "10.10.0.11" ];   # wg-nas
+        # The Ollama API (not Open WebUI) for mini-server's Hermes agent. optiplex-fw NATs
+        # mini-server's calls to 10.10.0.11:11434 onto its own wg address 10.10.0.1, so they
+        # arrive inside wg-nas's existing allowed IPs (docs/hermes.md, "The brain").
+        remoteClients = [ "10.10.0.1/32" ];
         # Tags only (pull with llm-pull first); the first is opencode's default.
         opencode.models = [ "gpt-oss:20b" "qwen4:35b-a3b" "gemma4:26b" ];
       };
@@ -374,5 +386,39 @@
     };
   };
 
+  # The Discord Flatpak ships with `devices=all` (every webcam, USB and input device).
+  # It is only the fallback client here (Vesktop is the daily one), so it gets the GPU
+  # and nothing else; voice still works through PipeWire. Re-add "all" if video calls
+  # from the fallback client are ever needed.
+  services.flatpak.overrides."com.discordapp.Discord".Context.devices = [ "!all" "dri" ];
+
   programs.zoom-us.enable = true;
+
+  # Bitwarden is the password manager on this machine (see docs/browsers.md).
+  #
+  # The role installs bitwarden-desktop per user, which keeps its polkit action out
+  # of /run/current-system/sw/share/polkit-1. "Unlock with system authentication"
+  # needs that action (it can't pkexec it into /usr/share on NixOS), so the same
+  # package goes into the system profile too.
+  environment.systemPackages = [ config.customConfig.apps.programs.passwordManager.package ];
+
+  # Chromium and Brave are not managed by customConfig.homeManager.browser, so they
+  # get the Bitwarden extension and lose their own password manager through managed
+  # policies. The shared attrset keeps the two files from drifting apart.
+  # The force-install is Brave-only: ungoogled-chromium cannot fetch from the Web Store
+  # (see the browserAlt comment above), so there Bitwarden is installed by hand.
+  environment.etc = let
+    builtinManagersOff = {
+      PasswordManagerEnabled = false;
+      AutofillAddressEnabled = false;
+      AutofillCreditCardEnabled = false;
+    };
+  in {
+    "chromium/policies/managed/bitwarden.json".text = builtins.toJSON builtinManagersOff;
+    "brave/policies/managed/bitwarden.json".text = builtins.toJSON (builtinManagersOff // {
+      ExtensionInstallForcelist = [
+        "nngceckbapebfimnlniiiahkandclblb;https://clients2.google.com/service/update2/crx"
+      ];
+    });
+  };
 }

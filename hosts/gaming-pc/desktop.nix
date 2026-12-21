@@ -61,6 +61,10 @@
       # Steam + Heroic autostart via their own app settings; add these for the session.
       { command = config.customConfig.apps.programs.chat.command; desktops = [ "xfce" ]; }
       { command = "ckb-next"; desktops = [ "xfce" ]; }
+      # Bitwarden browser integration (shared unlock, desktop-app native messaging)
+      # only works while the desktop app runs, so it starts with the session and
+      # closes to the tray ("Keep Bitwarden running in the background"). See docs/browsers.md.
+      { command = config.customConfig.apps.programs.passwordManager.command; desktops = [ "hyprland" ]; }
     ];
 
     idle = {

@@ -6,9 +6,20 @@ let
 
   resolverServers = {
     cloudflare = [ "cloudflare" ];
-    quad9      = [ "quad9-doh-ip4-filter-pri" ];
+    # Names must match dnscrypt-proxy's public-resolvers list exactly, or it exits at
+    # start ("None of the servers listed ... were found") and takes all DNS with it.
+    quad9      = [ "quad9-doh-ip4-port443-filter-pri" "quad9-doh-ip6-port443-filter-pri" ];
     mullvad    = [ "mullvad-doh" ];
   };
+
+
+  # encryptedDns on a resolved host: dnscrypt-proxy (DoH on 443) runs on 127.0.0.1:53 and
+  # is resolved's only global upstream. Before this, dnscrypt-proxy was skipped whenever
+  # localDns.server was set, and with resolved the LAN resolver only owns `~lan`, so every
+  # public lookup went out in plaintext. DoH rather than resolved's own DoT: port 443 is
+  # the one port no network blocks (a strict-DoT attempt here hung all DNS when the
+  # provider's :853 was unreachable, with no fallback).
+  resolvedDot = cfg.useResolved && cfg.encryptedDns.enable;
 
   # The resolver this host would use if nothing else were available. Exactly one
   # of these applies; the ladder replaces an earlier mkMerge/mkOverride stack whose
@@ -94,7 +105,10 @@ in
       enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Enable encrypted DNS via dnscrypt-proxy2.";
+        description = ''
+          Encrypt public DNS lookups: dnscrypt-proxy2 (DoH) on plain hosts, or
+          resolved forwarding all public names to it when useResolved is on.
+        '';
       };
       resolver = mkOption {
         type = types.enum [ "cloudflare" "quad9" "mullvad" ];
@@ -189,13 +203,21 @@ in
         # two daemons answering for the same names.
         LLMNR = "false";
         MulticastDNS = "no";
+      } // lib.optionalAttrs resolvedDot {
+        DNS = lib.mkForce [ "127.0.0.1" ];
+        # `~.` makes the global server (dnscrypt-proxy) the route for every name.
+        # Without it the LAN link, which NetworkManager marks DefaultRoute because it
+        # holds the default gateway, also got public queries, in plaintext. Its more
+        # specific `~lan` still wins for .lan names.
+        Domains = [ "~." ];
       };
     };
 
     # Encrypted DNS: dnscrypt-proxy on 127.0.0.1:53. Does not clash with resolved's
     # stub listener, which is on 127.0.0.53:53.
-    # Skipped when localDns.server is set — the remote Unbound server handles upstream DoH instead.
-    services.dnscrypt-proxy = lib.mkIf (cfg.encryptedDns.enable && cfg.localDns.server == null) {
+    # Skipped when localDns.server is set on a host without resolved: there the LAN
+    # Unbound server is the primary and does its own encrypted upstream.
+    services.dnscrypt-proxy = lib.mkIf (cfg.encryptedDns.enable && (cfg.localDns.server == null || cfg.useResolved)) {
       enable = true;
       settings = {
         server_names = resolverServers.${cfg.encryptedDns.resolver};

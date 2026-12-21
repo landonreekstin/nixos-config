@@ -24,7 +24,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/hosts/blaney-pc.md](docs/hosts/blaney-pc.md) | the session is on `blaney-pc` (user `insideabush`), or writing a `docs/runbooks/blaney/` task |
 | [docs/hosts/blaney-vibe-projects.md](docs/hosts/blaney-vibe-projects.md) | the `vibe` command, a language toolchain for one of insideabush's own app projects, or packaging one of his finished apps |
 | [docs/companion-repos.md](docs/companion-repos.md) | bumping the pin of a package sourced from another of our repos |
-| [docs/browsers.md](docs/browsers.md) | Firefox / LibreWolf presets, `customConfig.homeManager.browser`, or the bookmark-secrets path |
+| [docs/browsers.md](docs/browsers.md) | Firefox / LibreWolf presets, `customConfig.homeManager.browser`, the bookmark-secrets path, or Bitwarden autofill (extensions, desktop-app link, the Super+Shift+P picker) |
 | [docs/subtitles.md](docs/subtitles.md) | subtitles for Jellyfin, Bazarr config/providers, or the `bazarr-provision` unit |
 | [docs/music.md](docs/music.md) | anything music: Lidarr, Navidrome, Ombi requests, slskd/Soulseek, or the `soularr` bridge |
 | [docs/parallel-sessions.md](docs/parallel-sessions.md) | another session is working on this config at the same time, or a `rebuild` was REFUSED because another worktree owns the live system |
