@@ -81,6 +81,11 @@ on mini-server 2026-12-21:
 | `/workspace` (= `/var/lib/hermes/workspace`) | read-write, persists |
 | `/output` (= `.hermes/cache/documents`) | read-write: files to send lando in Signal |
 | `/root/.config/himalaya`, `/calendars`, `/root/.config/khal` | read-only |
+| `/root/.hermes/{images,attachments,cache/*}` | read-write. Hermes mounts its own media and cache folders itself (`agent.log`: "mounting cache dir"). They hold its working files, not secrets |
+
+Verified through Signal 2026-12-21: "what's on my calendar this week?" ran `khal` in the
+container and found the 23 Dec event. `id && ls /` answered `uid=0` and the image's own `/`,
+with no `/home`.
 
 The image is Nix-built (`dockerTools.streamLayeredImage`: bash, coreutils, curl, jq, git,
 python3, himalaya, khal), with a tag taken from its hash. `ExecStartPre` loads it into
