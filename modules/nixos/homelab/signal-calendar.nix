@@ -6,8 +6,14 @@
 #
 # It is deliberately not part of Hermes. Other people's messages are untrusted text, and
 # Hermes has a terminal and Gmail. This service's model call has no tools, and the unit
-# below can reach exactly three things: signal-cli and Radicale on localhost, and
+# below can reach exactly three things: signal-cli and the CalDAV gate on localhost, and
 # gaming-pc's Ollama.
+#
+# The CalDAV gate: Radicale has no create-only permission, and its `w` includes DELETE
+# (measured). So the service holds no Radicale password at all. A localhost-only nginx
+# listener holds it and passes only a `PUT` with `If-None-Match: *` of a
+# `signal-cal-*.ics` into the one calendar. Anything else gets 403 there, and Radicale's
+# own port answers 401 without the credential.
 { config, lib, pkgs, private, ... }:
 
 let
@@ -16,6 +22,7 @@ let
   radicale = config.customConfig.homelab.radicale;
   package = pkgs.callPackage ../../../pkgs/signal-calendar { };
   ollamaHost = lib.head (lib.match "https?://([^:/]+).*" cfg.ollamaUrl);
+  gatePath = "/${radicale.owner}/${cfg.calendar}/";
 in
 {
   options.customConfig.homelab.signalCalendar = with lib; {
@@ -45,6 +52,12 @@ in
       '';
     };
 
+    gatePort = mkOption {
+      type = types.port;
+      default = 5233;
+      description = "Localhost port of the create-only CalDAV gate (nginx) the service writes through.";
+    };
+
     minConfidence = mkOption {
       type = types.float;
       default = 0.7;
@@ -66,23 +79,47 @@ in
 
     customConfig.homelab.radicale.serviceWriters.signal-calendar = cfg.calendar;
 
-    # SIGNAL_ACCOUNT and RADICALE_PASSWORD (the `signal-calendar` htpasswd entry's password).
+    # SIGNAL_ACCOUNT only. The service holds no CalDAV credential.
     sops.secrets.signal-calendar-env = {
       sopsFile = private.secret "mini-server";
       restartUnits = [ "signal-calendar.service" ];
     };
 
+    # base64("signal-calendar:<its htpasswd password>"), read only by nginx.
+    sops.secrets.signal-calendar-caldav-basic.sopsFile = private.secret "mini-server";
+    sops.templates."signal-calendar-caldav-auth.conf" = {
+      content = ''
+        proxy_set_header Authorization "Basic ${config.sops.placeholder.signal-calendar-caldav-basic}";
+      '';
+      owner = config.services.nginx.user;
+      reloadUnits = [ "nginx.service" ];
+    };
+
+    services.nginx = {
+      enable = true;
+      virtualHosts.signal-calendar-caldav-gate = {
+        listen = [{ addr = "127.0.0.1"; port = cfg.gatePort; }];
+        locations."~ ^${gatePath}signal-cal-[0-9a-f-]+\\.ics$".extraConfig = ''
+          limit_except PUT { deny all; }
+          if ($http_if_none_match != "*") { return 403; }
+          client_max_body_size 64k;
+          include ${config.sops.templates."signal-calendar-caldav-auth.conf".path};
+          proxy_pass http://127.0.0.1:${toString radicale.port};
+        '';
+        locations."/".return = "403";
+      };
+    };
+
     systemd.services.signal-calendar = {
       description = "Propose calendar events from Signal chats";
       wantedBy = [ "multi-user.target" ];
-      after = [ "signal-cli.service" "radicale.service" "network-online.target" ];
+      after = [ "signal-cli.service" "radicale.service" "nginx.service" "network-online.target" ];
       wants = [ "signal-cli.service" "network-online.target" ];
       environment = {
         SIGNAL_URL = "http://127.0.0.1:${toString hermes.signal.port}";
         OLLAMA_URL = cfg.ollamaUrl;
         OLLAMA_MODEL = cfg.model;
-        CALDAV_COLLECTION_URL = "http://127.0.0.1:${toString radicale.port}/${radicale.owner}/${cfg.calendar}/";
-        CALDAV_USER = "signal-calendar";
+        CALDAV_COLLECTION_URL = "http://127.0.0.1:${toString cfg.gatePort}${gatePath}";
         TIMEZONE = config.time.timeZone;
         MIN_CONFIDENCE = toString cfg.minConfidence;
       };

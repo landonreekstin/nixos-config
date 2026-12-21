@@ -14,8 +14,8 @@ python3Packages.buildPythonApplication {
     else fetchFromGitHub {
       owner = "landonreekstin";
       repo = "signal-calendar";
-      rev = "7e5d150c1f7d855d91383164fe7ab5ec66c996cf";
-      hash = "sha256-qDCuQxpztYywDNKb5paPt6yl4tnmIzLnJVpk8i02CUk=";
+      rev = "a9b280dd1a07457c94a7aefa7e46cbb93b29a358";
+      hash = "sha256-538/QmLPVF0wJuMBFMVLKz9EfYBd8BluHHfM8xsssBk=";
     };
 
   build-system = [ python3Packages.setuptools ];
