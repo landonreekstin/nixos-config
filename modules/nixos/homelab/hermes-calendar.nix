@@ -144,8 +144,6 @@ in
       "d ${calDir} 0750 hermes hermes - -"
       "d ${stateDir}/.local/share/vdirsyncer 0700 hermes hermes - -"
       "d ${stateDir}/.config/khal 0750 hermes hermes - -"
-      # A copy, not a symlink: the sandbox mounts this folder, and can't see /nix/store.
-      "C+ ${stateDir}/.config/khal/config 0640 hermes hermes - ${khalConfig}"
     ] ++ map (c: "d ${calDir}/${c} 0750 hermes hermes - -") cfg.calendars;
 
     systemd.services.hermes-calendar-sync = {
@@ -190,6 +188,12 @@ in
         "${stateDir}/.config/khal:${agentKhalDir}:ro"
       ];
     };
+
+    # khal's config is copied in at every start, not symlinked: the sandbox mounts this
+    # folder and can't see /nix/store. (A tmpfiles C+ rule didn't replace an existing copy.)
+    systemd.services.hermes-agent.serviceConfig.ExecStartPre = [
+      "${pkgs.coreutils}/bin/install -m 0640 ${khalConfig} ${stateDir}/.config/khal/config"
+    ];
 
     services.hermes-agent = {
       extraPackages = [ pkgs.khal ];
