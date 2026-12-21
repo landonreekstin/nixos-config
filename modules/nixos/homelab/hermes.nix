@@ -1,16 +1,16 @@
 # ~/nixos-config/modules/nixos/homelab/hermes.nix
 #
 # Hermes Agent (Nous Research) as an always-on personal assistant on mini-server. See
-# docs/hermes.md. Three parts:
+# docs/hermes.md. Two parts:
 #
 #   hermes-agent       the upstream gateway (inputs.hermes-agent.nixosModules.default),
 #                      native mode, state in /var/lib/hermes
 #   signal-cli         a linked device on lando's own Signal account, HTTP on localhost;
 #                      Hermes only takes instructions from Note to Self
-#   ollama (CPU)       the fallback brain, jailed to localhost like gaming-pc's
 #
-# The main brain is gaming-pc's Ollama over its wg-nas address. When gaming-pc is off,
-# Hermes falls back to the small CPU model here (fallback_providers, turn-scoped).
+# The brain is gaming-pc's Ollama over its wg-nas address. There is no fallback: when
+# gaming-pc is off, Hermes can't answer (a CPU model here was too slow, and Hermes' 64k
+# context floor doesn't fit in this host's RAM). Kept fully local on purpose.
 #
 # Secrets: one dotenv-style sops key `hermes-env` in the private mini-server file, merged
 # into $HERMES_HOME/.env by the upstream module. Keys it must hold are in docs/hermes.md.
@@ -22,31 +22,6 @@ let
 
   stateDir = "/var/lib/hermes";
   signalDir = "${stateDir}/signal-cli";
-  ollamaUrl = "http://127.0.0.1:${toString cfg.fallback.port}";
-
-  # The only way the jailed fallback Ollama gets a model: swap in the same server with
-  # internet, pull, swap back. Same pattern as gaming-pc's llm-pull (programs/local-llm.nix).
-  hermesLlmPull = pkgs.writeShellApplication {
-    name = "hermes-llm-pull";
-    runtimeInputs = [ config.services.ollama.package pkgs.systemd pkgs.curl ];
-    text = ''
-      if [ "$#" -eq 0 ]; then
-        echo "usage: hermes-llm-pull <model> [<model> ...]   (e.g. hermes-llm-pull ${cfg.fallback.model})" >&2
-        exit 2
-      fi
-      asroot() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
-      restore() { asroot systemctl stop ollama-maintenance; asroot systemctl start ollama; }
-      trap restore EXIT
-      asroot systemctl start ollama-maintenance   # Conflicts= stops the offline one
-      for _ in $(seq 1 60); do
-        curl -fs ${ollamaUrl}/api/version >/dev/null && break
-        sleep 1
-      done
-      for m in "$@"; do
-        OLLAMA_HOST=${ollamaUrl} ollama pull "$m"
-      done
-    '';
-  };
 
   # Gmail for the himalaya skill. The address and app password come from the sops env file
   # (GMAIL_ADDRESS / GMAIL_APP_PASSWORD), so the config is written at start-up, not in Nix.
@@ -112,37 +87,12 @@ in
       };
     };
 
-    fallback = {
-      model = mkOption {
-        type = types.str;
-        default = "qwen3:4b";
-        description = ''
-          Small model on this host's CPU Ollama, used whenever the primary is unreachable.
-          Pull it once with `hermes-llm-pull <tag>`.
-        '';
-      };
-      port = mkOption {
-        type = types.port;
-        default = 11434;
-        description = "Port of the local fallback Ollama (localhost only).";
-      };
-    };
-
     contextLength = mkOption {
       type = types.ints.positive;
       default = 65536;
       description = ''
         Context window Hermes assumes for the primary model (64k is Hermes' floor). Must
         match the num_ctx built into primary.model.
-      '';
-    };
-
-    fallback.contextLength = mkOption {
-      type = types.ints.positive;
-      default = 32768;
-      description = ''
-        OLLAMA_CONTEXT_LENGTH of this host's CPU Ollama. Kept at 32k because 64k of KV cache
-        for even a 4B model doesn't fit beside Home Assistant and the game servers.
       '';
     };
 
@@ -204,13 +154,6 @@ in
             api_key = "";
             context_length = cfg.contextLength;
           };
-          # Turn-scoped: every new message tries gaming-pc first again.
-          fallback_providers = [{
-            provider = "custom";
-            model = cfg.fallback.model;
-            base_url = "${ollamaUrl}/v1";
-          }];
-
           approvals = {
             mode = "manual";
             # Anything that leaves lando's account as a message waits for his "yes" in
@@ -241,8 +184,7 @@ in
       # Not ProtectHome=true: that also hides /run/user, and the gateway needs its own
       # user bus there (/run/user/<uid>/bus) for restart-safe cron jobs.
       systemd.services.hermes-agent = {
-        after = [ "ollama.service" ]
-          ++ lib.optional cfg.signal.enable "signal-cli.service";
+        after = lib.optional cfg.signal.enable "signal-cli.service";
         wants = lib.optional cfg.signal.enable "signal-cli.service";
         serviceConfig = {
           InaccessiblePaths = [ "-/home" "-/root" ];
@@ -253,32 +195,6 @@ in
           RestrictSUIDSGID = true;
         };
       };
-
-      # ── Fallback brain: CPU Ollama, localhost only, no internet ──────────────
-      services.ollama = {
-        enable = true;
-        host = "127.0.0.1";
-        port = cfg.fallback.port;
-        user = "ollama";
-        group = "ollama";
-        environmentVariables = {
-          OLLAMA_CONTEXT_LENGTH = toString cfg.fallback.contextLength;
-          OLLAMA_KEEP_ALIVE = "30m";
-        };
-      };
-      systemd.services.ollama.serviceConfig = {
-        IPAddressDeny = "any";
-        IPAddressAllow = [ "localhost" ];
-      };
-      systemd.services.ollama-maintenance = {
-        description = "Ollama with internet access, for downloading models (hermes-llm-pull)";
-        conflicts = [ "ollama.service" ];
-        inherit (config.systemd.services.ollama) environment;
-        serviceConfig = builtins.removeAttrs config.systemd.services.ollama.serviceConfig
-          [ "IPAddressDeny" "IPAddressAllow" ];
-      };
-
-      environment.systemPackages = [ hermesLlmPull ];
     }
 
     (lib.mkIf cfg.signal.enable {
