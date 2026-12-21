@@ -8,7 +8,8 @@
 # Accounts live in a bcrypt htpasswd file in the private mini-server sops file
 # (`radicale-htpasswd`). Besides lando there is one service account, `signal-calendar`
 # (homelab/signal-calendar.nix). The rights file below limits it to *writing* into one
-# calendar: it cannot list, read or touch any other collection.
+# calendar: it cannot list, read or touch any other collection. `hermes-calendar`
+# (homelab/hermes-calendar.nix) is the reverse: it may only *read* the calendars listed.
 { config, lib, private, ... }:
 
 let
@@ -38,6 +39,17 @@ in
         Service accounts that may only write (create/update events) into one of the
         owner's calendars: account name → calendar collection id (the last path segment
         of the calendar's URL). They get no other access, not even to list collections.
+      '';
+    };
+
+    serviceReaders = mkOption {
+      type = types.attrsOf (types.listOf types.str);
+      default = { };
+      example = { hermes-calendar = [ "personal" ]; };
+      description = ''
+        Service accounts that may only read some of the owner's calendars: account name →
+        list of calendar collection ids. Radicale itself refuses them any write, and any other
+        collection.
       '';
     };
   };
@@ -80,6 +92,23 @@ in
             };
           })
           cfg.serviceWriters
+        // lib.concatMapAttrs
+          (user: calendars:
+            lib.listToAttrs (map
+              (calendar: lib.nameValuePair "20-${user}-read-${calendar}" {
+                inherit user;
+                collection = "${cfg.owner}/${calendar}";
+                permissions = "r";
+              })
+              calendars)
+            // {
+              "21-${user}-nothing-else" = {
+                inherit user;
+                collection = ".*";
+                permissions = "";
+              };
+            })
+          cfg.serviceReaders
         // {
           "50-root" = {
             user = ".+";
