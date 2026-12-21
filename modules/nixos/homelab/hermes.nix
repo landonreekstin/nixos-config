@@ -34,10 +34,10 @@ let
         echo "usage: hermes-llm-pull <model> [<model> ...]   (e.g. hermes-llm-pull ${cfg.fallback.model})" >&2
         exit 2
       fi
-      SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO=sudo
-      restore() { "$SUDO" systemctl stop ollama-maintenance; "$SUDO" systemctl start ollama; }
+      asroot() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
+      restore() { asroot systemctl stop ollama-maintenance; asroot systemctl start ollama; }
       trap restore EXIT
-      "$SUDO" systemctl start ollama-maintenance   # Conflicts= stops the offline one
+      asroot systemctl start ollama-maintenance   # Conflicts= stops the offline one
       for _ in $(seq 1 60); do
         curl -fs ${ollamaUrl}/api/version >/dev/null && break
         sleep 1
@@ -300,12 +300,12 @@ in
       environment.systemPackages = [
         (pkgs.writeShellScriptBin "hermes-signal-link" ''
           set -eu
-          SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO=sudo
+          asroot() { if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
           out=$(mktemp)
-          "$SUDO" systemctl stop signal-cli
-          trap '"$SUDO" systemctl start signal-cli; rm -f "$out"' EXIT
+          asroot systemctl stop signal-cli
+          trap 'asroot systemctl start signal-cli; rm -f "$out"' EXIT
           # `link` prints the sgnl:// URI, then blocks until the phone scans it.
-          "$SUDO" -u hermes ${pkgs.signal-cli}/bin/signal-cli --config ${signalDir} \
+          asroot ${pkgs.util-linux}/bin/runuser -u hermes -- ${pkgs.signal-cli}/bin/signal-cli --config ${signalDir} \
             link -n "Hermes (mini-server)" > "$out" &
           pid=$!
           until [ -s "$out" ]; do sleep 0.2; done
