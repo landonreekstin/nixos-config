@@ -11,7 +11,7 @@ once that's set up. Its brain is the local LLM, never a cloud model.
 |---|---|---|
 | Hermes gateway (`hermes-agent.service`) | mini-server | Always on. `/var/lib/*` is already restic-backed-up, and it is not behind the NAS's Mullvad tunnel |
 | signal-cli (`signal-cli.service`) | mini-server | Needs to be online 24/7 or Signal messages queue up and the link goes stale |
-| Main brain: Ollama + `gpt-oss:20b` | gaming-pc | The only GPU. See [local-llm.md](local-llm.md) |
+| Main brain: Ollama + `gpt-oss:20b-64k` | gaming-pc | The only GPU. See [local-llm.md](local-llm.md) |
 | Fallback brain: Ollama (CPU) + `qwen3:4b` | mini-server | Answers whenever gaming-pc is off or unreachable |
 
 ### The brain
@@ -36,8 +36,14 @@ Hermes calls `http://10.10.0.11:11434/v1`, which is gaming-pc's wg-nas address
 - **When gaming-pc is off,** the firewall drops the packets silently, so the first answer waits
   out Hermes' connect timeout (up to 60 s) before falling back. While gaming-pc is gaming, a
   large model may also spill to RAM and get slow.
-- **The fallback is small.** A 4B model on an N100 runs at a few tokens a second. It's fine for
-  "what's on today" and reminders, but weak at multi-step work.
+- **Hermes needs a 64k context.** It refuses any model served with less (the Signal reply
+  is a misleading "conversation has grown too long", even after `/new`). gaming-pc's Ollama
+  serves 32k by default, and its OpenAI endpoint ignores a per-request `num_ctx`. So the
+  primary is a variant with 64k built in: `gpt-oss:20b-64k` (about 1.2 GB of it spills to RAM).
+- **The fallback doesn't really work yet.** `qwen3:4b` on the N100 generates about 4 tok/s and
+  thinks out loud even with `think:false`. Hermes also applies the same 64k floor to it, and
+  64k of KV cache doesn't fit in mini-server's free RAM. Treat "gaming-pc off" as "no answer"
+  until this is reworked.
 - Pull or change the fallback model with `hermes-llm-pull <tag>`, which works like
   gaming-pc's `llm-pull`: the jailed Ollama is swapped for one with internet, then swapped back.
 
@@ -79,10 +85,13 @@ injection, not against a hostile model. Don't enable YOLO mode, and keep group c
    inbox for commands.
 2. **pf NAT rule** on optiplex-fw (above; done 2026-12-20). Check it from mini-server:
    `curl -s http://10.10.0.11:11434/api/version`.
-3. **Rebuild mini-server**, then pull the fallback: `hermes-llm-pull qwen3:4b`.
-4. **Link Signal:** `hermes-signal-link` on mini-server prints a QR code. Scan it from the
+3. **The 64k model on gaming-pc** (not in Nix, like every pulled model):
+   `printf 'FROM gpt-oss:20b\nPARAMETER num_ctx 65536\n' > /tmp/Modelfile && ollama create gpt-oss:20b-64k -f /tmp/Modelfile`.
+   Redo it after re-pulling `gpt-oss:20b`.
+4. **Rebuild mini-server**, then pull the fallback: `hermes-llm-pull qwen3:4b`.
+5. **Link Signal:** `hermes-signal-link` on mini-server prints a QR code. Scan it from the
    phone (Settings → Linked devices → +). Then `systemctl restart hermes-agent`.
-5. **Calendar (later):** the `google-workspace` skill's Python deps are included
+6. **Calendar (later):** the `google-workspace` skill's Python deps are included
    (`extraDependencyGroups = [ "google" ]`). Its OAuth setup needs a Google Cloud OAuth client,
    then `hermes skills install google-workspace` and its `setup.py` (the skill walks you through it).
    When Radicale lands on mini-server ([self-hosted-apps.md](self-hosted-apps.md)), private

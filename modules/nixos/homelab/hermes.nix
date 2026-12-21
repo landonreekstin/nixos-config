@@ -102,8 +102,13 @@ in
       };
       model = mkOption {
         type = types.str;
-        default = "gpt-oss:20b";
-        description = "Model tag on the primary endpoint (must already be pulled there).";
+        default = "gpt-oss:20b-64k";
+        description = ''
+          Model tag on the primary endpoint. Hermes refuses any model served with less than
+          64k context, and Ollama's OpenAI endpoint ignores a per-request num_ctx, so this
+          is a variant with the window built in (made on gaming-pc, see docs/hermes.md):
+          `FROM gpt-oss:20b` + `PARAMETER num_ctx 65536`, then `ollama create gpt-oss:20b-64k`.
+        '';
       };
     };
 
@@ -125,8 +130,20 @@ in
 
     contextLength = mkOption {
       type = types.ints.positive;
+      default = 65536;
+      description = ''
+        Context window Hermes assumes for the primary model (64k is Hermes' floor). Must
+        match the num_ctx built into primary.model.
+      '';
+    };
+
+    fallback.contextLength = mkOption {
+      type = types.ints.positive;
       default = 32768;
-      description = "Context window Hermes assumes (gaming-pc's Ollama is set to the same).";
+      description = ''
+        OLLAMA_CONTEXT_LENGTH of this host's CPU Ollama. Kept at 32k because 64k of KV cache
+        for even a 4B model doesn't fit beside Home Assistant and the game servers.
+      '';
     };
 
     signal = {
@@ -245,7 +262,7 @@ in
         user = "ollama";
         group = "ollama";
         environmentVariables = {
-          OLLAMA_CONTEXT_LENGTH = toString cfg.contextLength;
+          OLLAMA_CONTEXT_LENGTH = toString cfg.fallback.contextLength;
           OLLAMA_KEEP_ALIVE = "30m";
         };
       };
