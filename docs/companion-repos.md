@@ -187,7 +187,7 @@ in `checkPhase`), run by `modules/nixos/homelab/signal-calendar.nix` on mini-ser
 Proposes calendar events from Signal chats in Note to Self and adds them to Radicale on a
 👍 ([signal-calendar.md](signal-calendar.md)). Its safety comes from what the code *can't*
 do: no tools for the model, sends only to Note to Self, CalDAV `PUT` only, with
-`If-None-Match: *`. Keep it that way in any change. Bump like hyprland-keys below (repo name
+`If-None-Match: *`, through the nginx gate. Keep it that way in any change. Bump like hyprland-keys below (repo name
 `signal-calendar`), then rebuild on mini-server and watch `journalctl -u signal-calendar`.
 To build an unpushed checkout, pass `localSrc = /path/to/checkout;` to the package.
 

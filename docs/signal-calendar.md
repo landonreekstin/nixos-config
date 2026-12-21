@@ -19,7 +19,7 @@ no reaction within 48 h, means nothing happens. Google Calendar is never involve
 | Service source + tests | its own repo, `landonreekstin/signal-calendar` (packaged in `pkgs/signal-calendar`) |
 | NixOS module | `modules/nixos/homelab/signal-calendar.nix` → `customConfig.homelab.signalCalendar` |
 | Calendar server | `modules/nixos/homelab/radicale.nix` → `customConfig.homelab.radicale` |
-| Secrets | private `mini-server.yaml`: `signal-calendar-env` (`SIGNAL_ACCOUNT`, `RADICALE_PASSWORD`), `radicale-htpasswd`, `radicale-lando-password` |
+| Secrets | private `mini-server.yaml`: `signal-calendar-env` (`SIGNAL_ACCOUNT` only), `signal-calendar-caldav-basic` (read by nginx only), `radicale-htpasswd`, `radicale-lando-password` |
 
 ## Why it isn't a Hermes skill
 
@@ -34,11 +34,18 @@ This service is the opposite of an agent:
 - **Only two outputs exist, both fixed in code.** It can send a Signal message to lando's own
   Note to Self, never to anyone else. After a 👍 it can make one CalDAV `PUT` with
   `If-None-Match: *`, which never overwrites and never deletes.
-- **Radicale enforces it too.** The `signal-calendar` account may write into
-  `lando/personal` and nothing else (`radicale.serviceWriters`). It can't list or read any
-  collection.
+- **A gate enforces it outside the code.** Radicale has no create-only permission: its `w`
+  includes DELETE (measured). So the service holds **no Radicale password**. A
+  localhost-only nginx listener (`127.0.0.1:5233`, `signalCalendar.gatePort`) holds it and
+  forwards only a `PUT` with `If-None-Match: *` of `lando/personal/signal-cal-*.ics`.
+  Measured: DELETE, GET, PROPFIND, a PUT without the header, other names, other calendars and
+  `../` all get 403. Radicale's own port answers 401 without the credential. Behind the gate,
+  Radicale's rights also limit the `signal-calendar` account to `lando/personal`
+  (`radicale.serviceWriters`).
 - **The systemd unit is a sandbox:** `DynamicUser`, no capabilities, read-only system, no
-  `/home`. `IPAddressAllow` is only localhost (signal-cli, Radicale) and gaming-pc's Ollama.
+  `/home`, and `systemd-analyze security` exposure 1.0. `IPAddressAllow` is only localhost
+  (signal-cli, the gate) and gaming-pc's Ollama. Measured from the same sandbox: Ollama 200,
+  the internet times out.
 - **It keeps little.** Chat text is held 48 h in `/var/lib/private/signal-calendar` and
   then deleted, and that directory is not backed up. Logs never contain message text.
 
@@ -73,7 +80,8 @@ Turning it off for good: `signalCalendar.enable = false` in `hosts/mini-server/h
 ## First-time setup (after the first deploy)
 
 1. **Create the calendar** that events go into, with the fixed id `personal`. Do it as lando:
-   the service account cannot create collections.
+   the service account cannot create collections. Already done on mini-server (2026-12-21);
+   only needed again on a fresh Radicale.
    ```bash
    P=$(sops -d --extract '["radicale-lando-password"]' ~/nixos-private/secrets/mini-server.yaml)
    curl -u "lando:$P" -X MKCALENDAR https://cal.lan/lando/personal/ \
