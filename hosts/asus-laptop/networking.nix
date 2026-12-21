@@ -23,6 +23,9 @@ in
       # The home LAN (192.168.1.0/24) overlaps many other networks. /32s through the tunnel
       # make the home addresses win over a same-numbered local subnet while it is up.
       routesViaTunnel = [ "${gamingPcLan}/32" "192.168.1.76/32" ];
+      # At home .76 is on-link, so without this the NAS is reached from the plain LAN
+      # address, where the fw forwards no Samba. gaming-pc stays off it (broke LAN ssh).
+      homeRoutesViaTunnel = [ "192.168.1.76/32" ];
       peer = {
         publicKey = "Z1ZtZiXE59cBZvmjkvcWr5nlEtmHVJJ16P0pb4QtFiY=";
         # ::/0 too, so IPv6 can't leak around the tunnel (it has no v6 address, so v6 just stops).
