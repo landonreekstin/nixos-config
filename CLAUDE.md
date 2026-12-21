@@ -512,9 +512,29 @@ general workflow above. The rules in brief, none of which are optional:
   for him after the update; new runbooks are listed automatically.
   See [Release notes](docs/hosts/blaney-pc.md#release-notes).
 
-## Task Workflow (TASKS.md)
+## Task Workflow (task board)
 
-A `TASKS.md` file in the repo root contains a prioritized list of pending work. **Only work on tasks when explicitly asked** — do not autonomously pick up tasks between sessions.
+lando's to-do list is a private **Claude artifact**, the *NixOS task board*
+(slug `e1070dac-acf1-411c-881e-8b972f453649`, https://claude.ai/artifact/UnfggSJgNgiLokjsDx8J72).
+It replaced both `TASKS.md` and lando's old Google Doc on 2026-12-21. **Only work on tasks
+when explicitly asked** — do not autonomously pick up tasks between sessions.
+
+Each task is a document `tasks/<id>` in the artifact's database; lando refers to tasks by
+`<id>` (the board's "Copy ID" button). Read and write it with the `claude-artifacts` MCP
+tools (`db_get`, `db_query`, `db_write`; every write to an existing document needs its
+`ifVersion`):
+
+| Field | Values |
+|---|---|
+| `status` | `open`, `in-progress`, `pr-open`, `needs-test`, `blocked`, `idea`, `review` (needs lando's call), `done`, `dropped` |
+| `priority` | `now`, `next`, `later`, `someday` (the board's lanes) |
+| `area` | `hyprland`, `kde-dm`, `xfce`, `gaming`, `homelab`, `ha`, `network`, `security`, `tooling`, `hardware`, `apps`, `blaney`, `arch`, `ai` |
+| `hosts` | list of host names, or `all` |
+| also | `title`, `notes`, `pr` (https URL), `links`, `resolution` (what finished or dropped it), `source`, `created`, `updated`, `doneAt` (`YYYY-MM-DD`) |
+
+To find work for the machine you are on: `db_query` on `tasks` with
+`hosts array-contains <hostname>` (and check `all`), then filter by `status`.
+When lando mentions a new task in chat, add it (`source: "new"`, a short kebab-case id).
 
 When asked to work on tasks, follow this workflow for each task:
 
@@ -539,11 +559,18 @@ When asked to work on tasks, follow this workflow for each task:
 4. **Commit, rebase on `main`, and push** the branch — `git fetch origin && git rebase origin/main`,
    re-run the eval-check, then push (`--force-with-lease` if it was already pushed)
 5. **Open a PR** via `gh pr create`
-6. **Check off** the task in `TASKS.md` on `main` (or mark it as pending in-person testing if it needs a reboot/display to verify)
+6. **Update the board** as you go: `in-progress` when you start, `pr-open` with `pr` set
+   once the PR exists, `needs-test` if it needs a reboot/display/hardware lando hasn't
+   checked yet, and `done` with `resolution` and `doneAt` once merged and verified. Always
+   bump `updated`.
 
-Tasks that require physical machine testing (reboot, display, hardware) should be noted in TASKS.md as `*(PR open — needs in-person test)*` and merged when the user confirms they work.
+Tasks that require physical machine testing (reboot, display, hardware) stay `needs-test`
+until lando confirms they work; merge only then.
 
-**Always update TASKS.md after completing a task** — mark it `[x]` and commit the change to `main`, even if it was verified outside the formal task workflow (e.g. a fix done mid-conversation that corresponds to a listed task).
+**Always update the board after completing a task**, even if it was verified outside the
+formal task workflow (e.g. a fix done mid-conversation that matches a listed task). No
+commit is needed: the board lives outside the repo, so private details (names, peers,
+addresses) may go there but never into this public repo.
 
 ## Companion Repositories
 

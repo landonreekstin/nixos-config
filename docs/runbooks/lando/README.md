@@ -10,7 +10,7 @@ Claude in `~/nixos-config` with the chosen runbook as its opening prompt. This f
 (`README.md`) is filtered out of the menu. The command is in
 `modules/nixos/common/lando-commands.nix`, gated on the `lando` user.
 
-This is separate from `TASKS.md`, which stays lando's own list.
+This is separate from the task board (see CLAUDE.md), which stays lando's own list.
 
 ## Adding a task
 

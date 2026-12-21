@@ -113,7 +113,7 @@
         # See docs/networking.md "VPN peer addressing".
         #
         # What actually belongs here is his call, not ours — see the runbook
-        # task in TASKS.md. Treat this as a placeholder that works, not a
+        # task on lando's task board. Treat this as a placeholder that works, not a
         # finished set.
         extra = [
           { name = "YouTube";  url = "https://www.youtube.com/"; }
