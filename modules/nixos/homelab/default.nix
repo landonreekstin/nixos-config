@@ -34,6 +34,7 @@
     ./prin-rpg.nix
     ./r62d.nix
     ./forgejo.nix
+    ./hermes.nix
     ./game-backup.nix
     ./private-backup.nix
     ./private-tx.nix
