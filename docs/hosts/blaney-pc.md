@@ -262,7 +262,7 @@ Notes:
 - Only `docs/runbooks/blaney/` feeds the menu; other runbooks under `docs/runbooks/` are
   ordinary docs and never appear. `README.md` in that folder is the authoring guide and is
   filtered out.
-- This is separate from `TASKS.md`, which remains lando's own list.
+- This is separate from lando's own task list (his private task board, see CLAUDE.md).
 - When working *on* a blaney runbook: never edit, move, or delete the runbook file itself.
 
 ### Walk-away runs

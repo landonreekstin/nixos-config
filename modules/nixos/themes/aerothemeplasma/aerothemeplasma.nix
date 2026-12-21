@@ -30,9 +30,8 @@
   # upstreams, not bumping a rev; until someone does that, 6.5.5 is what keeps
   # the decoration and the glass effects in the build at all.
   #
-  # Note: modules/nixos/themes/windows7-xfce/windows7-xfce-assets.nix pins the
-  # same repo at 6.3.4 on purpose. It only extracts images and sounds, compiles
-  # nothing, and moving it would change blaney-pc's XFCE look for no reason.
+  # Note: the XFCE windows7 theme does not use this repo. It keeps its own copy of
+  # the two files it needs from 6.3.4 in modules/nixos/themes/windows7-xfce/assets/.
   themeRepo = pkgs.fetchgit {
     url = "https://gitgud.io/wackyideas/AeroThemePlasma.git";
     rev = "50af3b2fc22edbfc452472f7bb111d5584a31f05"; # tag 6.5.5
