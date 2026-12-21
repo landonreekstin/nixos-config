@@ -88,6 +88,9 @@
     # Our own git server (prin-rpg): http://192.168.1.76:3000, docs/forgejo.md
     forgejo.enable = true;
 
+    # Always-on assistant (Signal, Gmail, calendar) on the local LLMs: docs/hermes.md
+    hermes.enable = true;
+
     gameBackup.enable = true;
     # Offsite copy to atl-mini-pc. Flip once its VPN and rest-server are up:
     # docs/hosts/atl-mini-pc.md, "Offsite backup".
