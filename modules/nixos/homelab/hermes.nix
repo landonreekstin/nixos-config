@@ -221,12 +221,14 @@ in
 
       # Hardening beyond upstream's (ProtectSystem=strict, NoNewPrivileges, PrivateTmp):
       # the agent's terminal tool runs as `hermes`, so keep it out of /home and /root.
+      # Not ProtectHome=true: that also hides /run/user, and the gateway needs its own
+      # user bus there (/run/user/<uid>/bus) for restart-safe cron jobs.
       systemd.services.hermes-agent = {
         after = [ "ollama.service" ]
           ++ lib.optional cfg.signal.enable "signal-cli.service";
         wants = lib.optional cfg.signal.enable "signal-cli.service";
         serviceConfig = {
-          ProtectHome = lib.mkForce true;
+          InaccessiblePaths = [ "-/home" "-/root" ];
           PrivateDevices = true;
           ProtectKernelTunables = true;
           ProtectKernelModules = true;

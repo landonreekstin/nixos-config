@@ -52,7 +52,7 @@ settings (all in `hermes.nix` and `hermes-env`) are what keep that safe:
 | The agent messages someone as lando | `approvals.tools.send_message = "ask"`: it drafts, and asks in Note to Self, and nothing goes out until lando says yes. This holds even in YOLO mode |
 | The agent sends email | Hard deny (`approvals.deny`) on himalaya's send/reply/forward and anything naming smtp.gmail.com. It saves drafts to Gmail; lando sends them from the phone |
 | A shell command it shouldn't run | `approvals.mode = "manual"`: every flagged command waits for approval |
-| It wanders the filesystem | Runs as user `hermes`, `ProtectSystem=strict`, `ProtectHome=true`. It can write only `/var/lib/hermes` |
+| It wanders the filesystem | Runs as user `hermes`, `ProtectSystem=strict`, `/home` and `/root` inaccessible. It can write only `/var/lib/hermes` |
 | It reacts to messages | `reactions = false`. A reaction would show on other people's phones as lando's |
 
 **What the guards don't cover:** the agent's shell runs as `hermes`, which can read its own
