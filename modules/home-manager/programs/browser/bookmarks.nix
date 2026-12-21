@@ -90,6 +90,7 @@ in
         { name = "Home Assistant"; url = "http://homeassistant.lan/home/overview"; }
         { name = "Vaultwarden"; url = "http://vaultwarden.lan/"; }
         { name = "Vaultwarden Admin"; url = "https://vaultwarden.lan/admin"; }
+        { name = "Radicale"; url = "https://cal.lan/"; }
         # Both of the following carry a credential in the URL.
         { name = "Game Servers"; url = "http://dashboard.lan/?token=${dashboardToken}"; }
         { name = "article2pod";  url = "http://reader.lan/ui/${readerHash}"; }

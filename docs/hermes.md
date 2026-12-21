@@ -93,8 +93,9 @@ injection, not against a hostile model. Don't enable YOLO mode, and keep group c
 6. **Calendar (later):** the `google-workspace` skill's Python deps are included
    (`extraDependencyGroups = [ "google" ]`). Its OAuth setup needs a Google Cloud OAuth client,
    then `hermes skills install google-workspace` and its `setup.py` (the skill walks you through it).
-   When Radicale lands on mini-server ([self-hosted-apps.md](self-hosted-apps.md)), private
-   calendars move to CalDAV instead.
+   Private calendars live on Radicale (`https://cal.lan`) instead. Plans from Signal chats
+   reach it through **signal-calendar**, a separate tool-less service, not Hermes
+   ([signal-calendar.md](signal-calendar.md)). It shares this signal-cli daemon.
 
 ## Day to day
 
