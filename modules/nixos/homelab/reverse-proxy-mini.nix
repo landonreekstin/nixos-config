@@ -23,6 +23,7 @@ in
         (lib.mkIf cfg.homeAssistant.enable { "homeassistant.lan" = mkProxy cfg.homeAssistant.port; })
         (lib.mkIf cfg.vaultwarden.enable   { "vaultwarden.lan"   = mkProxy cfg.vaultwarden.port; })
         (lib.mkIf cfg.gameControl.enable   { "dashboard.lan"     = mkProxy cfg.gameControl.port; })
+        (lib.mkIf cfg.radicale.enable      { "cal.lan"           = mkProxy cfg.radicale.port; })
       ];
     };
 

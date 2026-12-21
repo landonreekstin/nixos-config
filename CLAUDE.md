@@ -37,6 +37,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/simplex.md](docs/simplex.md) | SimpleX Chat on gaming-pc / blaney-pc: its data on `private-local`, and why it won't open while that is locked |
 | [docs/security.md](docs/security.md) | the security alerts on ntfy (SSH logins, new listening ports, reboot needed): what one means, `security-ack`, enabling `securityMonitor` on a host |
 | [docs/forgejo.md](docs/forgejo.md) | our own git server on mini-server (Forgejo, `http://192.168.1.76:3000`): accounts, `tea`, branch protection, moving a repo off GitHub |
+| [docs/signal-calendar.md](docs/signal-calendar.md) | Signal chats → Radicale calendar proposals (`signal-calendar` on mini-server), or Radicale's write-only service accounts |
 | [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
 | [docs/hermes.md](docs/hermes.md) | the Hermes Agent assistant on mini-server: its Signal link, Gmail drafts, guardrails, or which LLM it uses (gaming-pc Ollama, no fallback) |
 

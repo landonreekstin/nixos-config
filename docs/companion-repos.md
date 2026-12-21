@@ -178,6 +178,19 @@ Docker/systemctl only through `game-control-helper` (sudo), which refuses any co
 or command not listed there. Bump like hyprland-keys below (repo name `game-control`),
 then rebuild on mini-server and load the dashboard to verify.
 
+## signal-calendar
+
+Source: `github:landonreekstin/signal-calendar`
+Package: `pkgs/signal-calendar/default.nix` (`buildPythonApplication`; its unit tests run
+in `checkPhase`), run by `modules/nixos/homelab/signal-calendar.nix` on mini-server
+
+Proposes calendar events from Signal chats in Note to Self and adds them to Radicale on a
+👍 ([signal-calendar.md](signal-calendar.md)). Its safety comes from what the code *can't*
+do: no tools for the model, sends only to Note to Self, CalDAV `PUT` only, with
+`If-None-Match: *`, through the nginx gate. Keep it that way in any change. Bump like hyprland-keys below (repo name
+`signal-calendar`), then rebuild on mini-server and watch `journalctl -u signal-calendar`.
+To build an unpushed checkout, pass `localSrc = /path/to/checkout;` to the package.
+
 ## browser-puck
 
 Source: `github:landonreekstin/browser-puck` (checkout at `/home/lando/browser-puck` on gaming-pc)
