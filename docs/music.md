@@ -29,7 +29,7 @@ lidarr.lan :8686   album manager                           ─┤
 | slskd | 5030 web / 50300 Soulseek | `slskd.lan` | `homelab/slskd.nix` |
 | soularr | 8265 | `soularr.lan` | `homelab/soularr.nix` |
 
-Ombi is on **5010, not its upstream default of 5000** — `nix-serve` already has 5000 on this
+Ombi is on **5010, not its upstream default of 5000** — harmonia (the nix cache) already has 5000 on this
 host (`homelab/nix-cache.nix`).
 
 ## Directory layout
