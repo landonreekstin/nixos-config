@@ -479,6 +479,15 @@ again. This does not apply to:
 - PRs with failing or pending CI, or ones still waiting on an in-person test lando hasn't
   confirmed or waived.
 
+**After a merge, clean up without being asked.** Once the PR is merged (or a gaming-pc
+feature has been merged into its `update/*` branch and pushed), confirm the branch is in
+its target (`git merge-base --is-ancestor origin/<branch> origin/<target>`), then remove
+its worktree (`wt rm <name>`) and delete the branch locally (`git branch -D`) and on
+GitHub (`git push origin --delete <branch>`). Exceptions: never delete `update/*` branches
+(the NAS automation owns them) or `main`; never delete a branch whose PR was closed
+unmerged without asking; and `wt rm` refuses the worktree that owns the live system, so
+leave that one until another tree has been rebuilt and say so.
+
 **Do not open a PR until the change has been tested on the machine currently being
 developed on.** If Claude Code is running on `asus-laptop` and the change targets
 `asus-laptop`, `rebuild` and verify *before* creating the PR — not after. PRs represent

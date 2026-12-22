@@ -148,8 +148,9 @@ handle with `git -c safe.directory='*'`.
 
 - `wt rm` refuses to remove the worktree that owns the live system: the running config would
   have no source tree behind it. Rebuild from elsewhere first.
-- Worktrees are cheap (one checkout each, shared object store) but not free — remove them
-  once the PR is merged.
+- Worktrees are cheap (one checkout each, shared object store) but not free. Once the PR is
+  merged, remove the worktree *and* delete its branch, locally and on GitHub, without
+  waiting to be asked. See "After a merge" in CLAUDE.md for the check and the exceptions.
 - `flake-update` updates the lock file of the worktree you are in, not the main checkout.
 - Nothing here changes the weekly flake-update automation, which operates on the NAS's own
   clone. See [flake-updates.md](flake-updates.md).
