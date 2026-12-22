@@ -52,6 +52,19 @@ in
         over a same-numbered subnet on a foreign network. Never on the home variant: at home
         those addresses are on-link, and routing them through the tunnel makes replies to
         LAN connections (e.g. ssh from gaming-pc) go out via the firewall, so they stall.
+        The home variant takes homeRoutesViaTunnel instead.
+      '';
+    };
+
+    homeRoutesViaTunnel = mkOption {
+      type = with types; listOf str;
+      default = [];
+      example = [ "192.168.1.76/32" ];
+      description = ''
+        Extra routes added on the home tunnel (`<interfaceName>-home`) while it is up, for
+        on-link LAN addresses that must still go through the tunnel: the NAS's legacy
+        192.168.1.76, which the firewall forwards only a few ports of from the LAN (no Samba)
+        but all of from wg0. Only addresses that never open connections to this host.
       '';
     };
 
@@ -123,7 +136,7 @@ in
     homeIface = "${cfg.interfaceName}-home";
     # One wg-quick interface. The home variant differs only in its endpoint.
     mkIface = iface: endpoint: let
-      awayRoutes = optionals (iface == cfg.interfaceName) cfg.routesViaTunnel;
+      tunnelRoutes = if iface == cfg.interfaceName then cfg.routesViaTunnel else cfg.homeRoutesViaTunnel;
     in {
       address = [ cfg.address ];
       dns = cfg.dns;
@@ -139,8 +152,8 @@ in
       ];
       postUp = optional (endpoint == null && cfg.peer.endpointFile != null)
           "${pkgs.wireguard-tools}/bin/wg set ${iface} peer ${cfg.peer.publicKey} endpoint \"$(cat ${cfg.peer.endpointFile})\""
-        ++ map (r: "${ip} route add ${r} dev ${iface}") awayRoutes;
-      preDown = map (r: "${ip} route del ${r} dev ${iface} || true") awayRoutes;
+        ++ map (r: "${ip} route add ${r} dev ${iface}") tunnelRoutes;
+      preDown = map (r: "${ip} route del ${r} dev ${iface} || true") tunnelRoutes;
     };
     units = [ "wg-quick-${cfg.interfaceName}.service" ]
       ++ optional (cfg.peer.homeEndpoint != null) "wg-quick-${homeIface}.service";

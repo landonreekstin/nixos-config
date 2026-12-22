@@ -37,6 +37,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/simplex.md](docs/simplex.md) | SimpleX Chat on gaming-pc / blaney-pc: its data on `private-local`, and why it won't open while that is locked |
 | [docs/security.md](docs/security.md) | the security alerts on ntfy (SSH logins, new listening ports, reboot needed): what one means, `security-ack`, enabling `securityMonitor` on a host |
 | [docs/forgejo.md](docs/forgejo.md) | our own git server on mini-server (Forgejo, `http://192.168.1.76:3000`): accounts, `tea`, branch protection, moving a repo off GitHub |
+| [docs/signal-calendar.md](docs/signal-calendar.md) | Signal chats → Radicale calendar proposals (`signal-calendar` on mini-server), or Radicale's write-only service accounts |
 | [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
 | [docs/hermes.md](docs/hermes.md) | the Hermes Agent assistant on mini-server: its Signal link, Gmail drafts, guardrails, or which LLM it uses (gaming-pc Ollama, no fallback) |
 
@@ -420,7 +421,10 @@ its branch, its uncommitted count, and a `*` on the one that owns the live syste
 0. **Check for other sessions** — `wt` (see [Parallel Sessions](#parallel-sessions)). If the
    working tree holds another task's uncommitted files, do NOT work in it: `wt new <branch>`
    and work there instead.
-1. **Branch** — create a feature/fix branch
+1. **Branch** — create a feature/fix branch, and put the work on the
+   [task board](#task-workflow-task-board) as `in-progress` (claim the matching task, or add
+   one). Every later status change goes on the board too — see
+   [Keeping the board current](#keeping-the-board-current).
 2. **Edit** configuration files
 3. **`sudo chown -R lando:users <your worktree>`** ← always do this before rebuild
 4. **`rebuild`** ← REQUIRED before committing
@@ -474,6 +478,15 @@ again. This does not apply to:
   [Automated Weekly Flake Updates](#automated-weekly-flake-updates)).
 - PRs with failing or pending CI, or ones still waiting on an in-person test lando hasn't
   confirmed or waived.
+
+**After a merge, clean up without being asked.** Once the PR is merged (or a gaming-pc
+feature has been merged into its `update/*` branch and pushed), confirm the branch is in
+its target (`git merge-base --is-ancestor origin/<branch> origin/<target>`), then remove
+its worktree (`wt rm <name>`) and delete the branch locally (`git branch -D`) and on
+GitHub (`git push origin --delete <branch>`). Exceptions: never delete `update/*` branches
+(the NAS automation owns them) or `main`; never delete a branch whose PR was closed
+unmerged without asking; and `wt rm` refuses the worktree that owns the live system, so
+leave that one until another tree has been rebuilt and say so.
 
 **Do not open a PR until the change has been tested on the machine currently being
 developed on.** If Claude Code is running on `asus-laptop` and the change targets
@@ -571,6 +584,40 @@ until lando confirms they work; merge only then.
 formal task workflow (e.g. a fix done mid-conversation that matches a listed task). No
 commit is needed: the board lives outside the repo, so private details (names, peers,
 addresses) may go there but never into this public repo.
+
+### Keeping the board current
+
+The board is the one place that answers *what is in progress, what needs testing, and what
+is next*. That only works if **every piece of work is on it**, not just the tasks lando
+picked from it. So this applies to all work in a session on lando's hosts, whether he asked
+for it or not (a bug found mid-session, a quick fix, a docs change that needs a follow-up):
+
+- **Session start**: query the board for `in-progress`, `pr-open` and `needs-test` tasks on
+  this host (`hosts array-contains <hostname>`, plus `all`). If the request matches one,
+  continue that task rather than adding a duplicate. If another session's `in-progress`
+  task touches the same files, say so (see [Parallel Sessions](#parallel-sessions)).
+- **Starting work**: set the task `in-progress`, or add one (`source: "new"`, short
+  kebab-case id, `priority: "now"`). In `notes`, record the **branch and worktree**, so a
+  later session can find the work. Only a trivial change that is committed and finished at
+  once (a typo, a one-line docs fix) may skip the board.
+- **PR opened**: `pr-open`, with `pr` set.
+- **Waiting on lando** (a reboot, a display, hardware, another host, an in-person check):
+  `needs-test`, and say in `notes` exactly what to test and on which host.
+- **Stuck**: `blocked` (outside cause) or `review` (needs lando's decision), with the reason
+  in `notes`.
+- **Merged and verified**: `done`, with `resolution` and `doneAt`.
+- **Stopping mid-task** (the session ends, or lando switches topic): leave it
+  `in-progress`, and write in `notes` what is done, what is left, and anything uncommitted.
+- **Spotted but not done**: a follow-up, a bug outside the task's scope, an idea lando
+  mentions: add it as `open` (or `idea`) with a `priority`, instead of only mentioning it
+  in chat.
+
+Bump `updated` on every write. If the board can't be reached (no `claude-artifacts` tools
+in the session), say so at the end of the session and list the updates still to make.
+
+**blaney-pc is the exception**: its sessions run on insideabush's account, which cannot
+see the board. His task queue stays `docs/runbooks/blaney/`. When one of his PRs reaches
+lando, lando's session puts it on the board.
 
 ## Companion Repositories
 

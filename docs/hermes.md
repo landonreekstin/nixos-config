@@ -56,14 +56,68 @@ settings (all in `hermes.nix` and `hermes-env`) are what keep that safe:
 | Someone messages lando and tries to give the agent orders (prompt injection) | `SIGNAL_ALLOWED_USERS` = lando's own number only. **The adapter defaults this to `*` (anyone)**, so it must be set. Groups are off (`SIGNAL_GROUP_ALLOWED_USERS` unset). Messages lando sends to other people are dropped; only Note to Self is promoted to a command |
 | The agent messages someone as lando | `approvals.tools.send_message = "ask"`: it drafts, and asks in Note to Self, and nothing goes out until lando says yes. This holds even in YOLO mode |
 | The agent sends email | Hard deny (`approvals.deny`) on himalaya's send/reply/forward and anything naming smtp.gmail.com. It saves drafts to Gmail; lando sends them from the phone |
-| A shell command it shouldn't run | `approvals.mode = "manual"`: every flagged command waits for approval |
-| It wanders the filesystem | Runs as user `hermes`, `ProtectSystem=strict`, `/home` and `/root` inaccessible. It can write only `/var/lib/hermes` |
+| A shell command it shouldn't run | `approvals.mode = "manual"`: every flagged command waits for approval. **This still applies inside the sandbox:** Hermes skips its prompts only for an *isolated* container, and the `/workspace` bind makes ours count as one with host access (`approval/gate.py`) |
+| It wanders the filesystem, or sends Signal messages behind the approval | **Terminal sandbox** (`hermes.sandbox`, `hermes-sandbox.nix`): commands run in a rootless podman container, see below |
+| It changes the calendar | It can't. `hermes.calendar` gives it a local read-only copy, and Radicale only lets `hermes-calendar` read |
 | It reacts to messages | `reactions = false`. A reaction would show on other people's phones as lando's |
 
-**What the guards don't cover:** the agent's shell runs as `hermes`, which can read its own
-secrets (the Gmail app password) and reach the internet. The email deny-list blocks the
+**What the guards don't cover:** inside the sandbox the agent can still read the mail app
+password (himalaya needs it) and reach the internet, and the email deny-list blocks the
 obvious commands, not a determined script. It is a guard against mistakes and casual
 injection, not against a hostile model. Don't enable YOLO mode, and keep group chats off.
+
+## Terminal sandbox (`hermes.sandbox`)
+
+The terminal, file and code tools run in a **rootless podman container**
+(`terminal.backend = "docker"`, with `HERMES_DOCKER_BINARY` set to podman). There is no Docker
+socket, and podman runs as `hermes`, so container root is just `hermes` on the host. Measured
+on mini-server 2026-12-21:
+
+| From inside | Result |
+|---|---|
+| `/var/lib/hermes`, Hermes' `.env`, the signal-cli store, `/home` | not there |
+| signal-cli `127.0.0.1:8686` (no password, could send as lando) | refused, as are `host.containers.internal` and the host's LAN address |
+| internet (IMAP, web), gaming-pc Ollama | work |
+| `/workspace` (= `/var/lib/hermes/workspace`) | read-write, persists |
+| `/output` (= `.hermes/cache/documents`) | read-write: files to send lando in Signal |
+| `/root/.config/himalaya`, `/calendars`, `/root/.config/khal` | read-only |
+| `/root/.hermes/{images,attachments,cache/*}` | read-write. Hermes mounts its own media and cache folders itself (`agent.log`: "mounting cache dir"). They hold its working files, not secrets |
+
+Verified through Signal 2026-12-21: "what's on my calendar this week?" ran `khal` in the
+container and found the 23 Dec event. `id && ls /` answered `uid=0` and the image's own `/`,
+with no `/home`.
+
+The image is Nix-built (`dockerTools.streamLayeredImage`: bash, coreutils, curl, jq, git,
+python3, himalaya, khal), with a tag taken from its hash. `ExecStartPre` loads it into
+`hermes`' podman storage and removes older builds. Need another tool in it? Add it to
+`hermes.sandbox.extraPackages`. Don't let the agent `apt install`.
+
+The unit gave up two pieces of hardening for this, and podman's cgroup limits:
+- `PrivateDevices` became a device allow-list with only `/dev/net/tun` added (pasta needs it).
+- `ProtectKernelTunables` is off: its `/proc` overmounts make the kernel refuse the
+  container's own `/proc`.
+- podman runs with cgroups disabled, so its per-container limits don't apply. Instead
+  `MemoryMax=4G` and `TasksMax=4096` on `hermes-agent.service` bound everything, container
+  included. Why each one was needed is in the module header.
+
+**If every command fails with `pasta … Failed to mount empty tmpfs for pivot_root`:** a
+stale podman pause process from an earlier Hermes start. `systemctl restart hermes-agent`
+clears it (`ExecStartPre` runs `podman system migrate`). The same goes for running podman
+as `hermes` from a normal shell, including `sudo -u hermes hermes` with a terminal tool. It
+joins the gateway's pause process, so use Signal for anything that runs commands.
+
+## Calendar, read-only (`hermes.calendar`)
+
+"What am I doing Saturday?" in Note to Self works. The pieces:
+- **Sync:** `hermes-calendar-sync` (a timer, every 10 min) runs vdirsyncer with
+  `read_only = true` as the Radicale account `hermes-calendar`. That account has only `r` on
+  the listed calendars (`radicale.serviceReaders`). Measured: REPORT 207; PUT, DELETE,
+  PROPFIND of `lando/` and other calendars all 403. It writes to `/var/lib/hermes/calendars`.
+- **Reading:** the agent reads that copy with `khal` (calendars marked `readonly`). The
+  `calendar` skill (`hermesHomeFiles`) tells it how.
+- **Password:** Hermes never holds the Radicale password, only the sync unit does.
+- **More calendars:** add their ids to `hermes.calendar.calendars`. Adding events stays
+  with lando, or with signal-calendar's 👍 ([signal-calendar.md](signal-calendar.md)).
 
 **Revoke it at any time:** phone → Signal → Settings → Linked devices → remove "Hermes
 (mini-server)". Revoke the Gmail app password at myaccount.google.com → App passwords.
@@ -90,11 +144,12 @@ injection, not against a hostile model. Don't enable YOLO mode, and keep group c
 4. **Rebuild mini-server.**
 5. **Link Signal:** `hermes-signal-link` on mini-server prints a QR code. Scan it from the
    phone (Settings → Linked devices → +). Then `systemctl restart hermes-agent`.
-6. **Calendar (later):** the `google-workspace` skill's Python deps are included
-   (`extraDependencyGroups = [ "google" ]`). Its OAuth setup needs a Google Cloud OAuth client,
-   then `hermes skills install google-workspace` and its `setup.py` (the skill walks you through it).
-   When Radicale lands on mini-server ([self-hosted-apps.md](self-hosted-apps.md)), private
-   calendars move to CalDAV instead.
+6. **Calendar:** private calendars live on Radicale (`https://cal.lan`). Hermes reads them
+   (`hermes.calendar`, above) and never writes. Plans from Signal chats get there through
+   **signal-calendar**, a separate tool-less service ([signal-calendar.md](signal-calendar.md))
+   that shares this signal-cli daemon. Google Calendar (shared calendars only) would need the
+   `google-workspace` skill and a Google Cloud OAuth client. Its Python deps are already
+   included (`extraDependencyGroups = [ "google" ]`).
 
 ## Day to day
 

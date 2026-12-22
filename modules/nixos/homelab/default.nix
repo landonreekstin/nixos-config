@@ -24,6 +24,7 @@
     ./flake-updater.nix
     ./local-acme-ca.nix
     ./vaultwarden.nix
+    ./radicale.nix
     ./home-assistant.nix
     ./wyoming.nix
     ./gamarr.nix
@@ -35,6 +36,9 @@
     ./r62d.nix
     ./forgejo.nix
     ./hermes.nix
+    ./hermes-sandbox.nix
+    ./hermes-calendar.nix
+    ./signal-calendar.nix
     ./game-backup.nix
     ./private-backup.nix
     ./private-tx.nix

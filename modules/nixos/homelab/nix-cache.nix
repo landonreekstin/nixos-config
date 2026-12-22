@@ -9,7 +9,7 @@ in
     enable = mkOption {
       type = types.bool;
       default = false;
-      description = "Enable nix-serve to host a local Nix binary cache on port 5000.";
+      description = "Enable harmonia to host a local Nix binary cache on port 5000.";
     };
     clientEnable = mkOption {
       type = types.bool;
@@ -36,12 +36,21 @@ in
 
   config = lib.mkIf cfg.enable {
 
-    services.nix-serve = {
+    # harmonia, not nix-serve: nix-serve is a single-threaded Perl server that jammed
+    # under a big rebuild (every fetch timed out). Same key and port as before, so no
+    # client's substituter URL or trusted public key changes.
+    services.harmonia.cache = {
       enable = true;
-      port = 5000;
-      openFirewall = true;
-      secretKeyFile = "/root/secrets/cache-private-key.pem";
+      signKeyPaths = [ "/root/secrets/cache-private-key.pem" ];
+      settings = {
+        bind = "[::]:5000";
+        # nix-serve advertised 30. harmonia's default of 50 would rank the NAS below
+        # cache.nixos.org (40), so clients would stop preferring it.
+        priority = 30;
+      };
     };
+    # The harmonia module has no openFirewall.
+    networking.firewall.allowedTCPPorts = [ 5000 ];
 
     # Allow trusted users to push store paths to this machine via SSH (nix copy --to ssh://...)
     nix.settings.trusted-users = [ "root" "@wheel" ];

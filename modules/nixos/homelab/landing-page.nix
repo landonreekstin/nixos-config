@@ -170,6 +170,11 @@ let
             <span class="card-label">Vaultwarden</span>
             <span class="card-desc">Passwords</span>
           </a>
+          <a class="card" href="https://cal.lan">
+            <span class="card-icon">📅</span>
+            <span class="card-label">Radicale</span>
+            <span class="card-desc">Calendars &amp; contacts</span>
+          </a>
         </div>
       </div>
 

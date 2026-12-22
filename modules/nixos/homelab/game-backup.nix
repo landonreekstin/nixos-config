@@ -45,7 +45,9 @@ in
       # Principia RPG's online server: players' saves, accounts, reports (modules/nixos/homelab/prin-rpg.nix)
       ++ lib.optional config.customConfig.homelab.prinRpg.enable "/var/lib/prin-rpg"
       # Hermes: memory, sessions, skills and the linked Signal device (homelab/hermes.nix).
-      ++ lib.optional config.customConfig.homelab.hermes.enable "/var/lib/hermes";
+      ++ lib.optional config.customConfig.homelab.hermes.enable "/var/lib/hermes"
+      # Calendars, tasks and contacts (homelab/radicale.nix).
+      ++ lib.optional config.customConfig.homelab.radicale.enable "/var/lib/radicale";
       exclude = [
         "/var/lib/hass/deps"
         "/var/lib/hass/tts"

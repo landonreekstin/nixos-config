@@ -23,7 +23,7 @@ does not:
 
 | Phase | Service | Replaces | NixOS module | Phone client (F-Droid unless noted) |
 |---|---|---|---|---|
-| 1 | **Radicale** (CalDAV + CardDAV) | Google Calendar (private calendars), Google Tasks, Google Contacts | `services.radicale` | **DAVx⁵** → Fossify Calendar, Tasks.org, the Contacts app (all already installed) |
+| 1 | **Radicale** (CalDAV + CardDAV), `https://cal.lan`, `homelab/radicale.nix`. Calendar `lando/personal` also receives approved Signal plans ([signal-calendar.md](signal-calendar.md)) | Google Calendar (private calendars), Google Tasks, Google Contacts | `services.radicale` | **DAVx⁵** → Fossify Calendar, Tasks.org, the Contacts app (all already installed) |
 | 1 | **Memos** | Google Keep | `services.memos` | A Memos client (check F-Droid/Accrescent first), else the Memos web app installed as a PWA from Vanadium |
 | 1 | **linkding** | browser bookmarks across devices | `services.linkding` | Web app / PWA in Vanadium; share-to-linkding from the browser |
 | 2 | **Immich** | Google Photos | `services.immich` | **Immich** app (F-Droid) |

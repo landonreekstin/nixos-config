@@ -17,6 +17,10 @@
 
     vaultwarden.enable = true;
 
+    # Private calendars, tasks and contacts for the phone (DAVx5): https://cal.lan,
+    # docs/self-hosted-apps.md
+    radicale.enable = true;
+
     homeAssistant = {
       enable = true;
       # Stays on unstable, and this is a FLOOR, not a preference — do not "clean it
@@ -90,6 +94,13 @@
 
     # Always-on assistant (Signal, Gmail, calendar) on the local LLMs: docs/hermes.md
     hermes.enable = true;
+    # Its terminal in a rootless podman container, and read-only access to the calendar.
+    hermes.sandbox.enable = true;
+    hermes.calendar.enable = true;
+
+    # Plans in Signal chats proposed in Note to Self, added to Radicale on a thumbs-up:
+    # docs/signal-calendar.md
+    signalCalendar.enable = true;
 
     gameBackup.enable = true;
     # Offsite copy to atl-mini-pc. Flip once its VPN and rest-server are up:

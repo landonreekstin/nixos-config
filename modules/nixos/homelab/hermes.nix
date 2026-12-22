@@ -23,6 +23,11 @@ let
   stateDir = "/var/lib/hermes";
   signalDir = "${stateDir}/signal-cli";
 
+  # himalaya's folder on the host, and where the agent's commands see it: the terminal
+  # sandbox (hermes-sandbox.nix) mounts it read-only at the container user's home.
+  himalayaDir = "${stateDir}/.config/himalaya";
+  himalayaAgentDir = if cfg.sandbox.enable then "/root/.config/himalaya" else himalayaDir;
+
   # Gmail for the himalaya skill. The address and app password come from the sops env file
   # (GMAIL_ADDRESS / GMAIL_APP_PASSWORD), so the config is written at start-up, not in Nix.
   # These names are deliberately not EMAIL_*: those would switch on Hermes' email *gateway*,
@@ -30,7 +35,7 @@ let
   himalayaConfigScript = pkgs.writeShellScript "hermes-himalaya-config" ''
     set -eu
     : "''${GMAIL_ADDRESS:?GMAIL_ADDRESS missing from hermes-env}"
-    dir=${stateDir}/.config/himalaya
+    dir=${himalayaDir}
     install -d -m 0750 -o hermes -g hermes ${stateDir}/.config "$dir"
     cat > "$dir/config.toml" <<EOF
     [accounts.gmail]
@@ -42,14 +47,14 @@ let
     backend.encryption.type = "tls"
     backend.login = "$GMAIL_ADDRESS"
     backend.auth.type = "password"
-    backend.auth.cmd = "cat ${stateDir}/.config/himalaya/password"
+    backend.auth.cmd = "cat ${himalayaAgentDir}/password"
     message.send.backend.type = "smtp"
     message.send.backend.host = "smtp.gmail.com"
     message.send.backend.port = 465
     message.send.backend.encryption.type = "tls"
     message.send.backend.login = "$GMAIL_ADDRESS"
     message.send.backend.auth.type = "password"
-    message.send.backend.auth.cmd = "cat ${stateDir}/.config/himalaya/password"
+    message.send.backend.auth.cmd = "cat ${himalayaAgentDir}/password"
     folder.aliases.inbox = "INBOX"
     folder.aliases.sent = "[Gmail]/Sent Mail"
     folder.aliases.drafts = "[Gmail]/Drafts"
@@ -252,6 +257,11 @@ in
     })
 
     (lib.mkIf cfg.email.enable {
+      customConfig.homelab.hermes.sandbox = {
+        extraPackages = [ pkgs.himalaya ];
+        mounts = [ "${himalayaDir}:${himalayaAgentDir}:ro" ];
+      };
+
       systemd.services.hermes-himalaya-config = {
         description = "Write himalaya's Gmail config for Hermes";
         requiredBy = [ "hermes-agent.service" ];

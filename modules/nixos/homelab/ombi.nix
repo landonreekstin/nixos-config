@@ -20,7 +20,7 @@ in
 
     port = mkOption {
       type = types.port;
-      # NOT Ombi's upstream default of 5000: nix-serve already has that port on
+      # NOT Ombi's upstream default of 5000: harmonia (the nix cache) has that port on
       # this host (homelab/nix-cache.nix).
       default = 5010;
       description = "Port for the Ombi web interface. Fronted by nginx as ombi.lan.";
