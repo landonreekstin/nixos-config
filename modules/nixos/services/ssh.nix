@@ -75,6 +75,14 @@ in
           set -ga terminal-features ",*:RGB"
           set -g status-left "[#H:#S] "
           set -g status-left-length 40
+          # Phone SSH clients (ConnectBot) send no wheel events, and their swipe scrolls
+          # only their own scrollback, which stays empty while tmux sits on the
+          # alternate screen. Draw on the normal screen instead, so scrolled-off lines
+          # land in the client's scrollback; desktop terminals still scroll via `mouse on`.
+          set -ga terminal-overrides ",*:smcup@:rmcup@"
+          # PgUp opens copy-mode (scrolling one page up) at a shell prompt; full-screen
+          # apps (vim, less) on the alternate screen still get PgUp themselves.
+          bind -n PPage if -F "#{alternate_on}" "send-keys PPage" "copy-mode -eu"
         '';
       };
 
