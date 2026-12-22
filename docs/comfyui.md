@@ -7,33 +7,48 @@ ComfyUI runs on **gaming-pc** in a GPU container (`customConfig.programs.comfyui
 
 | From | Address |
 |---|---|
-| gaming-pc itself | `http://localhost:8188` |
-| gaming-pc's roaming peer (10.10.0.2), lando's phone on its private tunnel (10.10.0.18) | `http://10.10.0.11:8188` (gaming-pc's `wg-nas` address) |
+| gaming-pc itself | `http://localhost:8188`, no password |
+| gaming-pc's roaming peer (10.10.0.2), lando's phone on its private tunnel (10.10.0.18) | `http://10.10.0.11:8188` (gaming-pc's `wg-nas` address), **password required** |
 | Main LAN, the phone's everyday tunnel (10.10.0.3), restricted VPN peers, anything else | blocked |
 
-The container itself has no internet (see [Offline](#offline-no-way-out)). A small host
-proxy (`comfyui-proxy.service`, socat) listens on 8188 and carries connections in to it, so
-the host firewall decides who gets in. Port 8188 is never in `allowedTCPPorts`. The module
-adds one `iptables` accept rule per (`interfaces` × `allowedSources`) pair instead. optiplex-fw routes
-VPN peers to `10.10.0.11` with their own source addresses (no NAT, same path as
-[The Batman netplay](networking.md#the-batman-netplay-port-7845)), so the source filter
-holds. Check the live rules with `sudo iptables -S nixos-fw | grep 8188`.
+Two gates, each enough on its own:
+
+- **Firewall.** Port 8188 (and 8189, maintenance) is never in `allowedTCPPorts`. The module
+  adds one `iptables` accept rule per (`interfaces` × `allowedSources`) pair instead.
+  optiplex-fw routes VPN peers to `10.10.0.11` with their own source addresses (no NAT, same
+  path as [The Batman netplay](networking.md#the-batman-netplay-port-7845)), so the source
+  filter holds. Check the live rules with `sudo iptables -S nixos-fw | grep 8188`.
+- **Password.** nginx on the host publishes both instances and asks everyone except
+  localhost for a login (HTTP Basic Auth, user `lando`), `auth.htpasswdFile` in the module.
+  The password is the sops secret `comfyui-password` in nixos-private's `gaming-pc.yaml`
+  (next to its bcrypt line `comfyui-htpasswd`). Read it with
+  `sudo cat /run/secrets/comfyui-password`. In the ComfyChair phone app, put it in the
+  server's HTTP Basic Auth settings. Localhost stays open so `comfy-batch`, `comfy-start` and
+  a browser on gaming-pc need nothing.
+
+  To change it: `cd ~/nixos-private && sops secrets/gaming-pc.yaml` (from inside that repo,
+  so sops finds its `.sops.yaml`), set `comfyui-password` and
+  replace `comfyui-htpasswd` with the output of `htpasswd -nbB lando '<new password>'`
+  (`nix shell nixpkgs#apacheHttpd`), commit in nixos-private, then `rebuild`. The plain
+  HTTP is fine because the only way in is WireGuard.
 
 To let in another peer, add its `/32` to `allowedSources` in `hosts/gaming-pc/apps.nix`.
 Restricted peers also need a pf rule on optiplex-fw, so don't do that casually.
+
+With ComfyUI stopped, nginx still listens and answers 502.
 
 ## Offline: no way out
 
 ComfyUI, its custom nodes and models must not be able to send anything to the internet.
 Layers, each enough on its own for the case it covers:
 
-- **No route out.** The container is on `comfyui-offline`, an `internal` podman network
-  (bridge `comfynet0`, `10.90.88.0/29`, container `10.90.88.2`): no default route, no
+- **No route out.** nginx on the host carries connections *in*. The container is on
+  `comfyui-offline`, an `internal` podman network (bridge `comfynet0`, `10.90.88.0/29`, container `10.90.88.2`): no default route, no
   NAT, no DNS (`--dns=none`). Recreated on every start by the unit's pre-start.
 - **The host is no way out either.** nftables table `inet comfyui_isolation` (its own
   table, so no accept elsewhere can override it) drops every *new* packet arriving from
   `comfynet0` to gaming-pc and anything forwarded to or from it, IPv4 and IPv6. Only
-  replies to connections the host opened (the proxy) pass.
+  replies to connections the host opened (nginx) pass.
 - **No raw packets** (`--cap-drop=NET_RAW`).
 - **Software told it's offline:** `--offline` (a Content-Security-Policy so the web UI in
   the *browser* can't contact the internet, and no paid cloud nodes), `HF_HUB_OFFLINE`,
@@ -50,9 +65,10 @@ what ComfyUI serves them, but that includes your images.
 ### Installing nodes and models: `comfy-maintenance`
 
 The Manager can't download anything from the offline instance. `comfy-maintenance` stops
-it and starts a second container (`podman-comfyui-maintenance`, port 8189, same firewall
-rules) **with** internet, sharing ComfyUI's install, nodes and models but **none of the
-personal data**: input/output are RAM-only, and `user/` is a local
+it and starts a second container (`podman-comfyui-maintenance`, port 8189 through nginx,
+same firewall rules and password; the container itself listens on `127.0.0.1:18189` only)
+**with** internet, sharing ComfyUI's install, nodes and models but **none of the personal
+data**: input/output are RAM-only, and `user/` is a local
 `/var/lib/comfyui/maintenance-user` (its own Manager settings). Install there, then
 `comfy-stop` and `comfy-start`. Don't generate in maintenance mode. Code installed there
 runs later in the offline instance, where the layers above still apply.

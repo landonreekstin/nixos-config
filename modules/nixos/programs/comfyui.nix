@@ -23,10 +23,12 @@
 # Models are never declared in Nix: download them into dataDir/models by hand or with
 # ComfyUI-Manager in the web UI. See docs/comfyui.md.
 #
-# Access: the container shares the host network and ComfyUI listens on every address, so
-# the host firewall is the gate. The port is NOT opened generally; it is accepted only on
-# `interfaces` and only from `allowedSources`. On gaming-pc that is wg-nas from lando's
-# full VPN peers, which optiplex-fw routes to 10.10.0.11 with their own addresses.
+# Access: nginx on the host publishes both instances (`port` and `maintenance.port`). Two
+# gates, each enough on its own: the host firewall accepts the ports only on `interfaces`
+# and only from `allowedSources` (on gaming-pc: wg-nas from lando's full VPN peers, which
+# optiplex-fw routes to 10.10.0.11 with their own addresses), and with `auth.htpasswdFile`
+# set nginx asks everyone but localhost for a password (HTTP Basic Auth, which the
+# ComfyChair phone app supports).
 let
   cfg = config.customConfig.programs.comfyui;
   port = toString cfg.port;
@@ -35,7 +37,7 @@ let
   mountUnit = "${utils.escapeSystemdPath priv.mountPoint}.mount";
 
   # Offline isolation. ComfyUI runs on an `internal` podman network: a bridge with no
-  # route out, no DNS and no NAT. A host-side proxy (comfyui-proxy) carries connections
+  # route out, no DNS and no NAT. A host-side proxy (nginx) carries connections
   # *in* to it, and an nftables table of our own drops anything *new* coming from the
   # bridge, so the container can't use gaming-pc itself (or host forwarding) as a way out
   # either. Separate table = a drop here can't be overridden by an accept elsewhere.
@@ -47,6 +49,40 @@ let
   nft = "${pkgs.nftables}/bin/nft";
   nftTable = "comfyui_isolation";
   maintPort = toString cfg.maintenance.port;
+  # The maintenance instance listens here on loopback only; nginx publishes it as maintPort.
+  maintBackendPort = "18189";
+
+  # nginx front for one instance. Localhost needs no password (comfy-batch, comfy-start's
+  # readiness check, a browser on this machine); everyone else does, when auth is set.
+  proxyVhost = listenPort: backend: {
+    listen = [
+      { addr = "0.0.0.0"; port = listenPort; }
+      { addr = "[::]"; port = listenPort; }
+    ];
+    extraConfig = ''
+      client_max_body_size 0;
+    '' + lib.optionalString (cfg.auth.htpasswdFile != null) ''
+      satisfy any;
+      allow 127.0.0.1;
+      allow ::1;
+      deny all;
+      auth_basic "ComfyUI";
+      auth_basic_user_file ${cfg.auth.htpasswdFile};
+    '';
+    locations."/" = {
+      proxyPass = backend;
+      proxyWebsockets = true;   # /ws: progress and previews
+      extraConfig = ''
+        proxy_set_header Host $host;
+        # The backend is local: fail fast (502) when ComfyUI is not running.
+        proxy_connect_timeout 3s;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+      '';
+    };
+  };
 
   # comfy-start / comfy-stop: one command each way, private share included.
   # private-share runs without DISPLAY/WAYLAND_DISPLAY so it doesn't open a file manager.
@@ -207,6 +243,16 @@ in
       description = "Extra ComfyUI command-line arguments.";
     };
 
+    auth.htpasswdFile = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "/run/secrets/comfyui-htpasswd";
+      description = ''
+        htpasswd file (bcrypt, `htpasswd -nbB user password`) readable by nginx. When set,
+        everyone but localhost must log in (HTTP Basic Auth) to either instance.
+      '';
+    };
+
     maintenance.port = mkOption {
       type = types.port;
       default = 8189;
@@ -218,6 +264,9 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    warnings = lib.optional (cfg.interfaces != [ ] && cfg.auth.htpasswdFile == null)
+      "customConfig.programs.comfyui: reachable on ${lib.concatStringsSep ", " cfg.interfaces} with no password; set auth.htpasswdFile.";
+
     assertions = [{
       assertion = !usePrivate || lib.hasPrefix "${priv.mountPoint}/" priv.dir;
       message = "customConfig.programs.comfyui.private.dir must be under private.mountPoint.";
@@ -253,7 +302,7 @@ in
         "${cfg.dataDir}/torch-hub:/root/.cache/torch/hub"
       ] ++ personalVolumes;
       # The image runs `main.py --listen --port 8188 $CLI_ARGS`. Inside its own network
-      # namespace it always listens on 8188; comfyui-proxy publishes that as `port`.
+      # namespace it always listens on 8188; nginx publishes that as `port`.
       # --offline: a Content-Security-Policy that stops the web UI in the browser from
       # contacting the internet, and no paid cloud ("partner") nodes.
       environment = {
@@ -287,7 +336,8 @@ in
         "${cfg.dataDir}/torch-hub:/root/.cache/torch/hub"
         "${cfg.dataDir}/maintenance-user:/root/ComfyUI/user"
       ];
-      environment.CLI_ARGS = "--port ${maintPort} ${cfg.extraArgs}";
+      # Loopback only (the image's own --listen means every address); nginx publishes it.
+      environment.CLI_ARGS = "--listen 127.0.0.1 --port ${maintBackendPort} ${cfg.extraArgs}";
       extraOptions = [
         "--network=host"
         "--device=nvidia.com/gpu=all"
@@ -304,23 +354,15 @@ in
       serviceConfig.TimeoutStartSec = lib.mkForce "30min";
     };
 
-    # Carries connections in to the isolated container. The firewall rules below gate
-    # who may reach `port`, exactly as when ComfyUI itself listened on the host.
-    systemd.services.comfyui-proxy = {
-      description = "Forward port ${port} to the offline ComfyUI container";
-      bindsTo = [ "podman-comfyui.service" ];
-      after = [ "podman-comfyui.service" ];
-      wantedBy = [ "podman-comfyui.service" ];
-      serviceConfig = {
-        ExecStart = "${pkgs.socat}/bin/socat TCP-LISTEN:${port},fork,reuseaddr TCP:${containerIp}:8188";
-        DynamicUser = true;
-        Restart = "on-failure";
-        SuccessExitStatus = [ 143 ];  # socat on SIGTERM
-        NoNewPrivileges = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        PrivateTmp = true;
-        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ];
+    # Carries connections in to the isolated container and to the loopback-only maintenance
+    # instance, asking for the password. nginx's own connections into the bridge are
+    # host-initiated, so the isolation table below lets their replies through. With
+    # ComfyUI stopped the ports stay open and answer 502.
+    services.nginx = {
+      enable = true;
+      virtualHosts = {
+        comfyui = proxyVhost cfg.port "http://${containerIp}:8188";
+        comfyui-maintenance = proxyVhost cfg.maintenance.port "http://127.0.0.1:${maintBackendPort}";
       };
     };
 

@@ -113,6 +113,9 @@
         # Uploads, outputs (prompts embedded), workflows and logs live on the NAS's
         # encrypted share; ComfyUI only runs while `private-share` has it mounted.
         private.dir = "/mnt/nas-private/generated";
+        # Off this machine it asks for a password (user lando). Read it with
+        # `sudo cat /run/secrets/comfyui-password`.
+        auth.htpasswdFile = config.sops.secrets.comfyui-htpasswd.path;
       };
 
       # Local LLM, offline: Ollama + Open WebUI (http://localhost:8080, and over wg-nas at
@@ -382,6 +385,18 @@
     browser-reader-hash = {
       sopsFile = private.secret "gaming-pc";
       owner = config.customConfig.user.name;
+      mode = "0400";
+    };
+    # ComfyUI's login (customConfig.programs.comfyui.auth above): the bcrypt line nginx
+    # checks, and the password itself so it can be looked up.
+    comfyui-htpasswd = {
+      sopsFile = private.secret "gaming-pc";
+      owner = "nginx";
+      mode = "0400";
+      restartUnits = [ "nginx.service" ];
+    };
+    comfyui-password = {
+      sopsFile = private.secret "gaming-pc";
       mode = "0400";
     };
   };
