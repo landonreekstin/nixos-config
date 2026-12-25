@@ -16,6 +16,7 @@
     kbdBacklight.enable = true;
     battery.enable = true;
     wifi.waybar.enable = true;  # Roaming host — WiFi picker in the Hyprland bar
+    bluetooth.waybar.enable = true;  # BT status in the Hyprland bar (click: blueman, right-click: power)
   };
 
   services.keyd = {
