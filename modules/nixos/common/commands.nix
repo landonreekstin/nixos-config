@@ -439,12 +439,33 @@ in
       esac
     '')
 
+    # Pulls the config onto the branch this host should be on: the newest update/*
+    # branch on the beta host, `main` everywhere else (a host left on a feature branch
+    # is brought back). Local changes are asked about (stash / commit to a branch /
+    # discard) when run in a terminal, and stashed otherwise; a stash is put back when
+    # the branch didn't change, and kept (labelled `update:<branch>`) when it did.
     (writeShellScriptBin "update" ''
       #!${stdenv.shell}
       set -e # Exit immediately if a command exits with a non-zero status
 
+      PROMPT=1
+      for arg in "$@"; do
+        case "$arg" in
+          --no-prompt) PROMPT=0 ;;
+          -h|--help)
+            echo "Usage: update [--no-prompt]"
+            echo "  Pulls the latest config and puts this machine on the branch it should track."
+            echo "  --no-prompt   never ask; local changes are stashed (for unattended runs)"
+            exit 0 ;;
+          *) echo "update: unknown option '$arg' (see 'update --help')" >&2; exit 1 ;;
+        esac
+      done
+      # Ask only when a person is at a terminal: redirected/piped runs never block.
+      if [ ! -t 0 ] || [ ! -t 1 ]; then PROMPT=0; fi
+
       echo "--- Updating NixOS Configuration ---"
-      NIXOS_CONFIG_DIR="${nixosConfigDir}" # This value is injected by Nix at build time
+      # Injected by Nix at build time; the override exists for testing on a scratch clone.
+      NIXOS_CONFIG_DIR="''${UPDATE_CONFIG_DIR:-${nixosConfigDir}}"
 
       if [ ! -d "$NIXOS_CONFIG_DIR" ]; then
         echo "Error: Configuration directory '$NIXOS_CONFIG_DIR' does not exist."
@@ -491,46 +512,124 @@ in
         fi
       ''}
 
+      # --- Which branch should this machine be on? ---
+      TARGET=main
       ${lib.optionalString cfg.system.betaTesterHost ''
-        # Beta host: track latest open update/* branch if one exists
+        # Beta host: track the latest open update/* branch if one exists.
         BETA_BRANCH=$(git branch -r --list 'origin/update/*' \
           | sort -V | tail -1 | sed 's|.*origin/||' | tr -d ' ')
         if [ -n "$BETA_BRANCH" ]; then
-          CURRENT=$(git branch --show-current)
-          if [ "$CURRENT" != "$BETA_BRANCH" ]; then
-            echo "--- Beta host: switching to $BETA_BRANCH ---"
-            git checkout -B "$BETA_BRANCH" "origin/$BETA_BRANCH"
-          else
-            git pull origin "$BETA_BRANCH" --rebase
-          fi
-          echo "Update complete (beta branch: $BETA_BRANCH)."
-          exit 0
-        fi
-        echo "--- No update branch found, falling back to main ---"
-      ''}
-
-      echo "Attempting to pull latest changes..."
-      # Try a simple pull first
-      if ! git pull; then
-        echo "Git pull failed. This might be due to local changes."
-        echo "Attempting to stash local changes and pull again..."
-        if git stash push -m "Autostash before update command"; then
-          if git pull; then
-            echo "Pull successful after stashing."
-            echo "Stashed changes can be restored by running 'git stash pop' in $NIXOS_CONFIG_DIR"
-          else
-            echo "Error: Git pull still failed after stashing."
-            echo "You may need to manually resolve conflicts or commit/stash your changes in $NIXOS_CONFIG_DIR"
-            # Attempt to restore the stash if the pull failed after stashing
-            git stash pop || echo "Warning: Failed to pop automatically stashed changes. Check 'git stash list'."
-            exit 1
-          fi
+          TARGET="$BETA_BRANCH"
         else
-          echo "Error: Git stash failed. Please resolve local changes in $NIXOS_CONFIG_DIR manually and try updating again."
-          exit 1
+          echo "--- No update branch found, falling back to main ---"
+        fi
+      ''}
+      CURRENT=$(git branch --show-current)
+      LABEL="''${CURRENT:-detached}"
+
+      # --- Local changes (tracked files only: untracked ones never block a pull) ---
+      STASHED=0
+      if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        echo
+        echo "You have changes that aren't committed (on '$LABEL'):"
+        git status --short --untracked-files=no | sed 's/^/    /'
+        CHOICE=1
+        if [ "$PROMPT" = 1 ]; then
+          echo
+          echo "What should happen to them?"
+          echo "  1) Put them aside, then back after updating (default)"
+          echo "  2) Commit them to a new branch"
+          echo "  3) Throw them away"
+          echo "  4) Cancel the update"
+          read -r -p "Choose [1-4]: " CHOICE
+          CHOICE="''${CHOICE:-1}"
+        fi
+        case "$CHOICE" in
+          1)
+            git stash push --quiet -m "update:$LABEL"
+            STASHED=1
+            echo "Changes stashed as 'update:$LABEL'." ;;
+          2)
+            DEFAULT_BRANCH="wip/${hostName}-$(date +%Y%m%d-%H%M)"
+            read -r -p "Branch name [$DEFAULT_BRANCH]: " WIP_BRANCH
+            WIP_BRANCH="''${WIP_BRANCH:-$DEFAULT_BRANCH}"
+            git checkout -b "$WIP_BRANCH"
+            git commit --quiet -a -m "wip: changes saved by update" \
+              || { echo "Error: the commit failed; your changes are untouched, now on '$WIP_BRANCH'."; exit 1; }
+            echo "Changes committed to '$WIP_BRANCH' (local only; 'git push -u origin $WIP_BRANCH' to keep a copy on GitHub)."
+            CURRENT="$WIP_BRANCH"; LABEL="$WIP_BRANCH" ;;
+          3)
+            read -r -p "Type 'discard' to throw these changes away for good: " CONFIRM
+            if [ "$CONFIRM" != "discard" ]; then
+              echo "Not confirmed. Nothing was changed; update cancelled."
+              exit 1
+            fi
+            git reset --hard --quiet HEAD
+            echo "Changes discarded." ;;
+          *)
+            echo "Update cancelled. Nothing was changed."
+            exit 1 ;;
+        esac
+      fi
+
+      # Leaves the stash in place and says how to get it back.
+      stash_hint() {
+        if [ "$STASHED" = 1 ]; then
+          REF=$(git stash list | awk -F': ' -v m="update:$LABEL" '$NF == m { print $1; exit }')
+          echo "Your changes are kept in $REF ('update:$LABEL')."
+          if [ -n "$CURRENT" ] && [ "$CURRENT" != "$TARGET" ]; then
+            echo "  To get them back: git checkout $CURRENT && git stash pop $REF"
+          else
+            echo "  To get them back: git stash pop $REF"
+          fi
+        fi
+      }
+
+      # --- Move to the target branch (the one we leave is kept) ---
+      if [ "$CURRENT" != "$TARGET" ]; then
+        echo
+        if [ -n "$CURRENT" ]; then
+          echo "--- Leaving '$CURRENT' for '$TARGET' (kept: 'git checkout $CURRENT' to go back) ---"
+        else
+          echo "--- Not on a branch; switching to '$TARGET' ---"
+        fi
+        if [ "$TARGET" = main ]; then
+          git checkout --quiet main || { echo "Error: could not switch to main."; stash_hint; exit 1; }
+        else
+          # A beta update/* branch: start from origin's copy, as before.
+          git checkout --quiet -B "$TARGET" "origin/$TARGET" \
+            || { echo "Error: could not switch to '$TARGET'."; stash_hint; exit 1; }
         fi
       fi
-      echo "Update complete."
+
+      # --- Pull ---
+      echo "Pulling the latest '$TARGET'..."
+      if ! git pull --rebase origin "$TARGET"; then
+        git rebase --abort 2>/dev/null || true
+        echo "Error: pulling '$TARGET' failed (local commits conflict with GitHub's)."
+        echo "Nothing was lost; sort it out by hand in $NIXOS_CONFIG_DIR."
+        stash_hint
+        exit 1
+      fi
+
+      # --- Put stashed changes back (only onto the branch they were made on) ---
+      if [ "$STASHED" = 1 ]; then
+        if [ "$CURRENT" = "$TARGET" ]; then
+          REF=$(git stash list | awk -F': ' -v m="update:$LABEL" '$NF == m { print $1; exit }')
+          if git stash apply --quiet "$REF" 2>/dev/null; then
+            git stash drop --quiet "$REF"
+            echo "Your uncommitted changes have been put back."
+          else
+            git reset --merge --quiet
+            echo "WARNING: your changes clash with the new config, so they were NOT put back."
+            stash_hint
+          fi
+        else
+          echo "Your changes were made on '$CURRENT', so they were not applied to '$TARGET'."
+          stash_hint
+        fi
+      fi
+      echo "Update complete (branch: $TARGET)."
     '')
 
     # Builds the worktree you are standing in, not a fixed path — see
@@ -628,7 +727,7 @@ in
       MARKER="$HOME/.local/state/rebuild-shutdown-failed"
       mkdir -p "$HOME/.local/state"
       rm -f "$MARKER"
-      if ! update; then
+      if ! update --no-prompt; then
         echo "Download FAILED — nothing was changed; recording it. Powering off."
         date > "$MARKER" 2>/dev/null || true
       elif rebuild; then

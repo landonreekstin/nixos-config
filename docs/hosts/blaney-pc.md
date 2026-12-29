@@ -69,7 +69,9 @@ are new commits; runs `update-shutdown` in a terminal) and **Have Claude do a ta
 shut down** (only when tasks are waiting; runs `blaney-todo --unattended` in a terminal —
 see [Walk-away runs](#walk-away-runs)). Runbooks a walk-away run already finished are not
 counted. The comparison is against `HEAD`, so on a `blaney/` branch that is behind main the
-update button keeps appearing — `update` pulls the branch, not main.
+update button keeps appearing until it is used: `update` (and so `update-shutdown`) puts the
+PC back on `main`, stashing any uncommitted work as `update:<branch>`, which `branch-switch`
+offers to restore when he goes back to that branch.
 
 Paths that run the guard:
 

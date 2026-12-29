@@ -319,7 +319,8 @@ in
         git pull --ff-only 2>/dev/null || true   # best-effort latest
 
         # Offer to restore a stash previously saved for THIS branch.
-        MATCH=$(git stash list | grep -F "branch-switch:$TARGET" | head -1 | cut -d: -f1 || true)
+        # (`update` saves them as "update:<branch>" when it moves the PC back to main.)
+        MATCH=$(git stash list | grep -E ": (branch-switch|update):$TARGET$" | head -1 | cut -d: -f1 || true)
         if [ -n "$MATCH" ]; then
           echo
           echo "You have saved changes from the last time you were on $TARGET."
@@ -869,7 +870,7 @@ in
           rebuild           Apply your config changes to the system
           rebuild-shutdown  Rebuild the system, then shut down (run and walk away)
           update-shutdown   Get the latest updates, then shut down (the weekly update, on demand)
-          update            Download the latest config from GitHub
+          update            Get the latest config from GitHub (back on main, your changes saved)
           branch-switch     Pick a branch by number, switch to it, and rebuild
           smart-rebuild     Safely get back to the latest main and rebuild
           rb                Rebuild, then reboot
