@@ -179,6 +179,39 @@ let
       rm -f "$t"
     fi
 
+    # His project rules tell Claude to commit to `main` freely and push it as him for a
+    # backup, but auto mode's classifier sometimes refuses those as "undermining
+    # oversight". Explicit allow rules settle it. They go in the project's own
+    # .claude/settings.local.json (which Claude keeps out of git), not in a --settings
+    # file or /root/.claude, because allow rules cannot be scoped to a directory: there
+    # they would also cover the NixOS config, where commits are restricted. Merged, so
+    # rules he or Claude added there before are kept. Only for his projects.
+    case "$dir" in
+      ${projectsDir}/*)
+        mkdir -p "$dir/.claude"
+        s="$dir/.claude/settings.local.json"
+        [ -s "$s" ] || printf '{}\n' > "$s"
+        t=$(mktemp)
+        if ${pkgs.jq}/bin/jq '.permissions.allow = ((.permissions.allow // []) + [
+              "Bash(git add:*)",
+              "Bash(git commit:*)",
+              "Bash(sudo -u ${userName} -H git push:*)"
+            ] | unique)' "$s" > "$t"; then
+          mv "$t" "$s"
+          chmod 644 "$s"
+          chown -R ${userName}:users "$dir/.claude"
+          # Keep it out of his commits (and his GitHub) without touching a tracked
+          # .gitignore: .git/info/exclude is local to this checkout.
+          if [ -d "$dir/.git/info" ] && ! grep -qxF '.claude/settings.local.json' "$dir/.git/info/exclude" 2>/dev/null; then
+            printf '%s\n' '.claude/settings.local.json' >> "$dir/.git/info/exclude"
+            chown ${userName}:users "$dir/.git/info/exclude"
+          fi
+        else
+          rm -f "$t"
+        fi
+        ;;
+    esac
+
     # Claude keys its saved chats by working directory, with the slashes turned into
     # dashes. Fail soft: an unrecognised layout must report "no chats", never an error,
     # or the menu breaks for a reason the user cannot act on.
