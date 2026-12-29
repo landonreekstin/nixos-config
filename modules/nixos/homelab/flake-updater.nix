@@ -504,7 +504,20 @@ BODY
     fi
 
     log "Running nix flake update..."
-    nix flake update
+    # The NAS shares a Mullvad exit IP, and GitHub's per-network abuse limit (HTTP 429)
+    # trips even with the token above (2026-W53 crash). It clears within minutes, so
+    # back off and retry rather than skip the week. A real eval error just fails 3x.
+    UPDATE_TRY=1
+    until nix flake update; do
+      if [ "''${UPDATE_TRY}" -ge 3 ]; then
+        log "nix flake update failed ''${UPDATE_TRY} times — giving up"
+        exit 1
+      fi
+      DELAY=$(( UPDATE_TRY * UPDATE_TRY * 300 ))
+      log "nix flake update failed (attempt ''${UPDATE_TRY}/3) — retrying in $(( DELAY / 60 ))m"
+      sleep "''${DELAY}"
+      UPDATE_TRY=$(( UPDATE_TRY + 1 ))
+    done
     log "Flake update complete"
 
     git "''${GIT_ID[@]}" add flake.lock
