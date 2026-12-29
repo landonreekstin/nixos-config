@@ -96,7 +96,7 @@ git config user.email  # should be: landonreekstin@gmail.com
 - `wt` - List/create/remove the parallel worktrees, and show which one owns the live system
 - `rebuild` - Rebuild the host configuration from the worktree you are standing in
   (`--take` to activate from a worktree that doesn't currently own the system)
-- `update` - Pull latest changes from the remote repository (handles merge conflicts)
+- `update` - Pull the latest config onto the branch the host tracks (`main`; the newest `update/*` on the beta host), moving it back if it is on another branch. Uncommitted changes: asks stash / commit to a branch / discard in a terminal, stashes otherwise (`update:<branch>`), and restores them when the branch did not change. `--no-prompt` for unattended runs
 - `flake-update` - Update flake inputs (requires `updateCmdPermission` enabled)
 - `upgrade` - Update flake inputs and rebuild system in one command
 - `update-shutdown` - Pull the latest config, rebuild, then power off — the weekly auto-update on demand. (`rebuild-shutdown` is the one that rebuilds *without* pulling.)
