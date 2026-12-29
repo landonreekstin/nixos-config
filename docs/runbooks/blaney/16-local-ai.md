@@ -19,7 +19,7 @@ on with blaney-pc's hardware values.
 Everything this needs is already on `main`:
 - `private-local`
 - `localLlm.private.*`
-- the `nixpkgs-ollama` input, which supplies the newer Ollama that `qwen4` needs
+- Ollama from `nixpkgs-unstable`, which is new enough for `qwen4` (0.40.21+)
 
 ## Part 1: config, models, checks (Claude, can run unattended)
 

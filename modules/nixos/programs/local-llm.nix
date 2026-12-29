@@ -60,18 +60,11 @@ let
   # localhost ports bridged into the offline sandbox, one unix socket each.
   bridgedPorts = [ ollamaPort ] ++ lib.optional useNixosMcp nixosMcpPort;
 
-  # Newest Ollama we can get: new model architectures (Qwen4 needs 0.40.21+) land in
-  # Ollama long before the stable channel picks them up. inputs.nixpkgs-ollama is a
-  # floor; nixpkgs-unstable wins once it is at least as new.
-  ollamaFloor = (import inputs.nixpkgs-ollama {
-    system = pkgs.stdenv.hostPlatform.system;
-    config = pkgs.config;
-  }).ollama-cuda;
-  ollamaBase =
-    if lib.versionAtLeast pkgs.unstable.ollama-cuda.version ollamaFloor.version
-    then pkgs.unstable.ollama-cuda
-    else ollamaFloor;
-  ollamaPkg = ollamaBase.override { inherit (cfg) cudaArches; };
+  # Ollama from unstable: new model architectures (Qwen4 needs 0.40.21+) land in Ollama
+  # long before the stable channel picks them up. If a model ever needs more than
+  # unstable has, bring back a pinned `nixpkgs-ollama` floor input (removed 2026-12-28
+  # once unstable passed it; see git history and docs/flake-updates.md "Pinned inputs").
+  ollamaPkg = pkgs.unstable.ollama-cuda.override { inherit (cfg) cudaArches; };
 
   # opencode with the remote bits off: no models.dev catalogue fetch, no LSP downloads, no
   # default (cloud-auth) plugins. nixpkgs' own wrapper already disables autoupdate.

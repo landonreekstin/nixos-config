@@ -110,10 +110,10 @@ cope with spilling much better than dense ones.
 | strongest overall | `qwen4:35b-a3b` | 36 GB | MoE, 3B active, about half runs from RAM (~55 tok/s measured). The most capable. **Installed.** Needs Ollama 0.40.21+ |
 
 - **Ollama version.** A model newer than the packaged Ollama fails to load with an "unknown
-  architecture" error. Ollama comes from whichever is newer: `nixpkgs-unstable`, or the
-  `nixpkgs-ollama` flake input (a pinned nixpkgs rev used only for this). If a new model
-  needs a newer Ollama than both, bump that rev to a newer `nixos-unstable` commit and run
-  `nix flake lock`.
+  architecture" error. Ollama comes from `nixpkgs-unstable`. If a new model
+  needs a newer Ollama than unstable has, add back a `nixpkgs-ollama` floor input (a pinned
+  `nixos-unstable` rev, used only if newer; it was removed 2026-12-28, see git history) and
+  run `nix flake lock`. See docs/flake-updates.md "Pinned inputs and version floors".
 - Close games and ComfyUI first. Whatever they hold in VRAM pushes models into RAM.
 - Agents need a big context window. Ollama is set to 32k tokens for every model
   (`contextLength`, with flash attention and a q8 KV cache), which costs about 1–2 GB of
