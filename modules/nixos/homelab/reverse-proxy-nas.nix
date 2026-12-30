@@ -31,6 +31,7 @@ in
         (lib.mkIf cfg.audiobookshelf.enable { "books.lan" = mkProxy cfg.audiobookshelf.port // {
           extraConfig = "client_max_body_size 0;";
         }; })
+        (lib.mkIf cfg.audiobookrequest.enable { "requests-books.lan" = mkProxy cfg.audiobookrequest.port; })
         (lib.mkIf cfg.ombi.enable       { "ombi.lan"         = mkProxy cfg.ombi.port; })
         (lib.mkIf cfg.slskd.enable        { "slskd.lan"        = mkProxy cfg.slskd.webPort; })
         (lib.mkIf cfg.soularr.enable      { "soularr.lan"      = mkProxy cfg.soularr.webPort; })

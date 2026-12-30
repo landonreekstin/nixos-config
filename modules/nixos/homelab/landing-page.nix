@@ -108,6 +108,11 @@ let
             <span class="card-label">Audiobookshelf</span>
             <span class="card-desc">Audiobooks</span>
           </a>
+          <a class="card" href="http://requests-books.lan">
+            <span class="card-icon">🔖</span>
+            <span class="card-label">AudioBookRequest</span>
+            <span class="card-desc">Audiobook Requests</span>
+          </a>
         </div>
       </div>
 

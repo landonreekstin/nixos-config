@@ -71,6 +71,10 @@
       provision.enable = true;
     };
     audiobookshelf.enable = true;
+    # Request site for everyone else (em etc.): per-user accounts, approval
+    # queue, grabs through Prowlarr into downloads/torrents/audiobooks, which
+    # Audiobookshelf scans as a second library folder.
+    audiobookrequest.enable = true;
     # Private metadata proxy: the shared Hardcover instance the Bookshelf image
     # ships with times out on every search. Token expires every January 1.
     rreadingGlasses = {

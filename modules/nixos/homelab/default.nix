@@ -16,6 +16,7 @@
     ./bookshelf-provision.nix
     ./rreading-glasses.nix
     ./audiobookshelf.nix
+    ./audiobookrequest.nix
     ./mullvad.nix
     ./jellyseerr.nix
     ./navidrome.nix

@@ -1,17 +1,19 @@
 # Audiobooks
 
-The audiobook stack on **optiplex-nas**: an *arr that grabs books, and a player that
-serves them.
+The audiobook stack on **optiplex-nas**: a request site for family and friends, an *arr
+that grabs books, and a player that serves them.
 
 ```
-Prowlarr ─► Bookshelf ─► Transmission (category bookshelf)
-               │  ▲              │
-               │  └ metadata ── rreading-glasses ─► api.hardcover.app
-               ▼                 ▼
-   /mnt/storage/media/audiobooks ◄─ import
-               │
-               ▼
-   Audiobookshelf  (books.lan, iOS/Android apps)
+ AudioBookRequest (requests-books.lan, :8790) ── approved request ─► Prowlarr
+                                                                      │ (its own client,
+Prowlarr ─► Bookshelf ─► Transmission (category bookshelf)            ▼  "Transmission (audiobooks)")
+               │  ▲              │                    downloads/torrents/audiobooks
+               │  └ metadata ── rreading-glasses ─► api.hardcover.app        │
+               ▼                 ▼                                           │
+   /mnt/storage/media/audiobooks ◄─ import                                   │
+               │                                                             │
+               ▼                                                             ▼
+   Audiobookshelf  (books.lan, :13378, iOS/Android apps)  ◄── both folders, one library
 ```
 
 | Piece | Module | URL | Runs as |
@@ -20,6 +22,7 @@ Prowlarr ─► Bookshelf ─► Transmission (category bookshelf)
 | Provisioner | `homelab/bookshelf-provision.nix` | - | oneshot |
 | rreading-glasses | `homelab/rreading-glasses.nix` | `127.0.0.1:8788` only | OCI container + native Postgres |
 | Audiobookshelf | `homelab/audiobookshelf.nix` | `books.lan` / `:13378` | native `services.audiobookshelf` |
+| AudioBookRequest | `homelab/audiobookrequest.nix` | `requests-books.lan` / `:8790` | OCI container + `audiobookrequest-provision` oneshot (Prowlarr download client) |
 
 ## Why Bookshelf and not Readarr
 
@@ -77,12 +80,40 @@ Deleting any of these in the UI is not durable; the next run puts them back.
   `http://localhost:9696`, Readarr server `http://localhost:8787`, and the API key
   from Bookshelf → Settings → General. Indexers then sync over automatically.
 - **Audiobookshelf first run** (`books.lan`): create the root user, then add a
-  library of type *Audiobooks* with folder `/mnt/storage/media/audiobooks`. Phone
-  apps log in to `http://books.lan` (or `http://192.168.1.76:13378` over VPN).
+  library of type *Audiobooks* with **two** folders: `/mnt/storage/media/audiobooks`
+  (Bookshelf's imports) and `/mnt/storage/downloads/torrents/audiobooks`
+  (AudioBookRequest's grabs, which nothing moves). Phone apps log in to
+  `http://books.lan` (or `http://192.168.1.76:13378` over VPN).
+- **AudioBookRequest first run** (`requests-books.lan`): create the root admin
+  (forms login is forced by `ABR_APP__FORCE_LOGIN_TYPE`). Then:
+  - *Settings → Prowlarr / Chaptarr*: backend **Prowlarr**, `http://127.0.0.1:9696`,
+    and the API key from Prowlarr → Settings → General.
+  - *Settings → Download*: turn on **Auto Download**. It applies only to *Trusted*
+    and *Admin* users; requests from plain users wait in the wishlist for approval.
+  - *Settings → Audiobookshelf*: `http://127.0.0.1:13378`, an API token from an ABS
+    admin, the Audiobooks library, and "mark existing books as downloaded".
+
+**Declarative, by `audiobookrequest-provision`:** Prowlarr's download client
+`Transmission (audiobooks)` (category and directory `audiobooks`). Without it,
+Prowlarr has nowhere to send a grab: the *arrs use their own clients, never
+Prowlarr's.
+
+## Users
+
+Accounts live in each app's own DB, not in Nix. For a family member (e.g. em):
+- **AudioBookRequest**: *Settings → Users*, group **Untrusted** (her requests wait
+  for approval) or **Trusted** (they download at once).
+- **Audiobookshelf**: *Settings → Users*, type **User**, access to the Audiobooks
+  library, with **Download** allowed.
+
+Over WireGuard, restricted peers use `http://192.168.1.76:13378` (Audiobookshelf,
+also the phone app's server address) and `http://192.168.1.76:8790` (requests).
+Both ports have to be in the firewall's `.76` rdr **and** the `<restricted_peers>`
+allow-list on optiplex-fw: see [networking.md](networking.md).
 
 ## Containers, users and paths
 
-- Both containers are host-networked, like article2pod's kokoro.
+- All three containers are host-networked, like article2pod's kokoro.
 - Bookshelf mounts `/mnt/storage/downloads` and the library at their **host paths**,
   so Transmission's reported paths resolve unchanged. No remote path mapping is
   needed, and imports can hardlink.
@@ -93,7 +124,7 @@ Deleting any of these in the UI is not durable; the next run puts them back.
 
 ## Bumping the images
 
-Both are pinned by digest.
+All are pinned by digest.
 
 - **Bookshelf**: list tags with
   ```bash
@@ -105,3 +136,7 @@ Both are pinned by digest.
   `bookshelf.nix`.
 - **rreading-glasses**: upstream publishes only the moving `hardcover` tag. Pull it,
   then copy the digest into `rreading-glasses.nix`.
+- **AudioBookRequest**: released on Docker Hub as `markbeep/audiobookrequest:<version>`
+  (ghcr only has `nightly`). Find the newest at
+  https://github.com/markbeep/AudioBookRequest/releases, `docker pull` it, and set
+  `tag@digest` in `audiobookrequest.nix`.
