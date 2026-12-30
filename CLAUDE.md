@@ -116,11 +116,15 @@ Defined in their own module, `modules/nixos/common/blaney-commands.nix` (gated o
 
 ### Persistent SSH sessions (tmux)
 
-On every SSH-enabled host, an interactive SSH login `exec`s into a persistent tmux session
-named `ssh` (`customConfig.services.ssh.persistentSessions.enable`, default on, in
-`modules/nixos/services/ssh.nix`). Disconnecting only detaches, so a long `claude` run keeps
-going; the next login reattaches. `ssh host cmd`, scp/rsync and VS Code Remote terminals are
-untouched. For a plain shell: `ssh -t <host> NO_TMUX=1 bash -i`.
+On every SSH-enabled host, an interactive SSH login opens `tm`, a picker that lists the
+host's tmux sessions: a number attaches one, Enter starts a new numbered session, a word
+starts (or attaches) a session by that name, `s` gives a plain shell
+(`customConfig.services.ssh.persistentSessions.enable`, default on, in
+`modules/nixos/services/ssh.nix`). One session per terminal is how several `claude` runs
+share a host. Disconnecting (`Ctrl-b d`) only detaches, so a run keeps going and can be
+picked again. `tm` also works by hand (inside tmux it switches session), and
+`ssh -t <host> tm <name>` goes straight to a session. `ssh host cmd`, scp/rsync and VS Code
+Remote terminals are untouched; `ssh -t <host> NO_TMUX=1 bash -i` skips the menu.
 
 ### NixOS Rebuild Commands
 
