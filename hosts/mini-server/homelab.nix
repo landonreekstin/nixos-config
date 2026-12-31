@@ -97,6 +97,9 @@
     # Its terminal in a rootless podman container, and read-only access to the calendar.
     hermes.sandbox.enable = true;
     hermes.calendar.enable = true;
+    # The Webapp at https://hermes.lan, for Hermes Desktop (gaming-pc), Hermes Mobile and
+    # browsers. Sign-in keys in hermes-env: docs/hermes.md "Webapp, Desktop and phone".
+    hermes.webapp.enable = true;
 
     # Plans in Signal chats proposed in Note to Self, added to Radicale on a thumbs-up:
     # docs/signal-calendar.md

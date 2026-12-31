@@ -60,6 +60,7 @@ settings (all in `hermes.nix` and `hermes-env`) are what keep that safe:
 | It wanders the filesystem, or sends Signal messages behind the approval | **Terminal sandbox** (`hermes.sandbox`, `hermes-sandbox.nix`): commands run in a rootless podman container, see below |
 | It changes the calendar | It can't. `hermes.calendar` gives it a local read-only copy, and Radicale only lets `hermes-calendar` read |
 | It reacts to messages | `reactions = false`. A reaction would show on other people's phones as lando's |
+| Someone else opens the Webapp | LAN/WireGuard only, behind a password or session token, over HTTPS. nginx refuses `/api/host-terminal`, a shell as `hermes` outside the sandbox. See [Webapp, Desktop and phone](#webapp-desktop-and-phone) |
 
 **What the guards don't cover:** inside the sandbox the agent can still read the mail app
 password (himalaya needs it) and reach the internet, and the email deny-list blocks the
@@ -150,6 +151,84 @@ joins the gateway's pause process, so use Signal for anything that runs commands
    that shares this signal-cli daemon. Google Calendar (shared calendars only) would need the
    `google-workspace` skill and a Google Cloud OAuth client. Its Python deps are already
    included (`extraDependencyGroups = [ "google" ]`).
+
+## Webapp, Desktop and phone (`hermes.webapp`)
+
+Besides Signal, Hermes has its own UI: chats with streaming tool output, approvals, cron, skills
+and files. The gateway serves it as the **Webapp** on `127.0.0.1:9120`, and nginx publishes it
+as **https://hermes.lan** (local CA, LAN and WireGuard only, never port-forwarded). Hermes
+Desktop and Hermes Mobile are clients of that same listener. Every client shares one gateway,
+so a chat started on the phone shows on the desktop, and approvals wait in both.
+
+| Client | Where | Sign-in |
+|---|---|---|
+| Browser | anything that trusts the local CA, at `https://hermes.lan` | username + password |
+| Hermes Desktop (Electron) | gaming-pc (`programs.hermesDesktop`) | session token |
+| Hermes Mobile (Nous' app) | the phone, Owner profile, tunnel on | username + password |
+
+### Sign-in
+
+`webapp.public_url` is a non-loopback URL, so upstream's sign-in gate is always on. The
+providers are upstream's `basic` (password) and `session-token`. No Nous account is
+involved. The keys go in `hermes-env`. Generate them on mini-server:
+
+```bash
+hermes-webapp-keys          # asks for the password twice, prints 4 lines
+cd ~/nixos-private && sops secrets/mini-server.yaml   # paste them into hermes-env
+```
+
+The lines are `HERMES_DASHBOARD_BASIC_AUTH_{USERNAME,PASSWORD_HASH,SECRET}` and
+`HERMES_DASHBOARD_SESSION_TOKEN`. Only the scrypt hash is stored, never the password. The
+secret keeps sign-ins across restarts; changing the password or secret signs everyone out.
+**Without these keys the gate fails closed:** the Webapp stays off (`hermes webapp --status`
+says why), and Signal is unaffected.
+
+Basic sign-ins last 12 h. The session token doesn't expire, so treat it like a password. To
+rotate it, generate new lines and redeploy.
+
+### What a signed-in client can do
+
+Upstream: anyone signed in **acts as lando**, with the same chats, memory and agent. The
+agent's commands still run in the podman sandbox and still wait for approval. Upstream also
+gives the Webapp a **host terminal** (`/api/host-terminal`): a real shell as `hermes`, outside
+the sandbox and the approvals, which can read `hermes-env` and talk to signal-cli. nginx
+answers it with **403** (`reverse-proxy-mini.nix`), so the terminal rail stays empty. Don't
+remove that block.
+
+### Hermes Desktop (gaming-pc)
+
+`hermes-desktop` from the app menu. Connect it once, by hand (the connection list is the
+app's own state, so it isn't in Nix): **Settings → Machines → Add connection → Remote
+machine**, name `mini-server`, URL `https://hermes.lan`, authentication **Session token**,
+paste `HERMES_DASHBOARD_SESSION_TOKEN`, **Test** should say "Reachable". The app also shows a
+"Local" entry. This host runs no Hermes of its own, so ignore it.
+
+If Desktop rejects the certificate even though Firefox accepts it, the cause is Electron:
+it reads the NSS store (`~/.pki/nssdb`), not `/etc/ssl`. Add the local CA root there
+(`certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n homelab-ca -i <root.crt>`) and make that
+declarative if it is needed.
+
+### Hermes Mobile (phone)
+
+1. Install "Hermes Agent by Nous Research" from Play (sandboxed Google Play in Owner). Only
+   install the one published by Nous Research.
+2. With the `at-home`/`remote` tunnel on: **Connect to a Self-Hosted Server**, Direct,
+   `https://hermes.lan` (no port). Sign in with the username and password in the browser
+   window it opens.
+3. **If it won't connect** (a certificate error): most Android apps ignore user-installed CAs,
+   and ours is one. Use the Webapp as a PWA instead: open `https://hermes.lan` in Vanadium →
+   menu → **Add to Home screen**. It's the same UI, without push.
+
+Push notifications need upstream's `hermes-mobile-app-connector` plugin and Nous' push relay
+(previews end-to-end encrypted). They are not set up.
+
+### Checks (on mini-server)
+
+```bash
+sudo -u hermes hermes webapp --status                 # Serving at http://127.0.0.1:9120
+curl -s https://hermes.lan/api/status | jq '.auth_required, .auth_providers'
+curl -s -o /dev/null -w '%{http_code}\n' https://hermes.lan/api/host-terminal   # 403
+```
 
 ## Day to day
 
