@@ -36,5 +36,6 @@
     { name = "vaultwarden.lan";   addr = "192.168.100.103"; }
     { name = "dashboard.lan";     addr = "192.168.100.103"; }
     { name = "cal.lan";           addr = "192.168.100.103"; }
+    { name = "hermes.lan";        addr = "192.168.100.103"; }
   ];
 }

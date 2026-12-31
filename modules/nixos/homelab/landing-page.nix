@@ -159,6 +159,11 @@ let
             <span class="card-label">slskd</span>
             <span class="card-desc">Soulseek</span>
           </a>
+          <a class="card" href="http://soularr.lan">
+            <span class="card-icon">🔗</span>
+            <span class="card-label">Soularr</span>
+            <span class="card-desc">Lidarr → Soulseek</span>
+          </a>
           <a class="card" href="http://gamarr.lan">
             <span class="card-icon">🎮</span>
             <span class="card-label">Gamarr</span>
@@ -190,6 +195,11 @@ let
             <span class="card-label">Radicale</span>
             <span class="card-desc">Calendars &amp; contacts</span>
           </a>
+          <a class="card" href="https://hermes.lan">
+            <span class="card-icon">🪽</span>
+            <span class="card-label">Hermes</span>
+            <span class="card-desc">Assistant</span>
+          </a>
         </div>
       </div>
 
@@ -210,6 +220,16 @@ let
             <span class="card-icon">📦</span>
             <span class="card-label">Nix Cache</span>
             <span class="card-desc">Binary Cache</span>
+          </a>
+          <a class="card" href="http://files.lan/public/">
+            <span class="card-icon">📂</span>
+            <span class="card-label">Files</span>
+            <span class="card-desc">Public drop</span>
+          </a>
+          <a class="card" href="http://192.168.1.76:3000">
+            <span class="card-icon">🌿</span>
+            <span class="card-label">Forgejo</span>
+            <span class="card-desc">Git server</span>
           </a>
         </div>
       </div>

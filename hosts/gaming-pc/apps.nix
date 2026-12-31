@@ -141,6 +141,9 @@
       # to unlock it. modules/nixos/programs/simplex.nix, docs/simplex.md.
       simplex = { enable = true; private.dir = "/mnt/private-local/simplex"; };
 
+      # Client of the Hermes assistant on mini-server (https://hermes.lan): docs/hermes.md.
+      hermesDesktop.enable = true;
+
       # PC ports and recomps from the Quiver catalog (modules/nixos/programs/quiver.nix).
       quiver.enable = true;
 
