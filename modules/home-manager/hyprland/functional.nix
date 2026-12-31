@@ -414,12 +414,16 @@ in
         ];
 
         # Laptop Fn brightness keys: repeat while held, and work on the lock screen.
+        # Shift + an "up" key goes down instead: asus-laptop's Fn+F7 and Fn+F2 (the
+        # "down" keys) are dead in hardware and send no keysym at all.
         bindel = lib.optionals customConfig.hardware.display.backlight.enable [
           ", XF86MonBrightnessUp, exec, ${brightnessStep} +5"
           ", XF86MonBrightnessDown, exec, ${brightnessStep} -5"
+          "SHIFT, XF86MonBrightnessUp, exec, ${brightnessStep} -5"
         ] ++ lib.optionals customConfig.hardware.kbdBacklight.enable [
           ", XF86KbdBrightnessUp, exec, ${kbdBrightness "+1"}"
           ", XF86KbdBrightnessDown, exec, ${kbdBrightness "1-"}"
+          "SHIFT, XF86KbdBrightnessUp, exec, ${kbdBrightness "1-"}"
         ];
 
         # Keybindings
