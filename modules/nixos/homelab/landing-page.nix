@@ -200,6 +200,11 @@ let
             <span class="card-label">Hermes</span>
             <span class="card-desc">Assistant</span>
           </a>
+          <a class="card" href="http://10.10.0.11:8080">
+            <span class="card-icon">🦙</span>
+            <span class="card-label">Ollama</span>
+            <span class="card-desc">Local LLM chat</span>
+          </a>
         </div>
       </div>
 
