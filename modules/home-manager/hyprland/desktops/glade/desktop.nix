@@ -174,6 +174,10 @@ let
       exe="/etc/profiles/per-user/$USER/bin/glade"
       [ -x "$exe" ] || exe="${glade}/bin/glade"
       "$exe" > "''${XDG_RUNTIME_DIR:-/tmp}/glade.log" 2>&1
+      # The glade stepped aside (his Thunderstorm button, or a crash): restart the dock
+      # with it, so it picks up a rebuild too (his ask, 2026-12-31). Its loop in dock.nix
+      # brings it back; the window watcher ("dock.py watch") is left running.
+      ${pkgs.procps}/bin/pkill -u "$USER" -f 'share/glade/dock\.py \[' || true
       sleep 1
     done
   '';

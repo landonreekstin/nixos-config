@@ -225,6 +225,16 @@
         terminal = false;
         categories = [ "Utility" ];
       };
+      # His grappling notes folder (~/Desktop/Submission Grappling files): a dock button
+      # that opens it in the file manager, with its project picture.
+      xdg.desktopEntries.submission-grappling = {
+        name = "Submission Grappling";
+        comment = "Your submission grappling files";
+        exec = "dolphin \"/home/insideabush/Desktop/Submission Grappling files\"";
+        icon = "/home/insideabush/.local/share/icons/projects/submission-grappling.png";
+        terminal = false;
+        categories = [ "Utility" ];
+      };
       # His offline survival library (.zim files from kiwix.org, on his USB stick next to the
       # AI's chats, so it travels with the stick): serves them all on localhost:8090 and opens
       # the browser. Only while the stick is unlocked.
