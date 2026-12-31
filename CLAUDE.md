@@ -27,6 +27,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/browsers.md](docs/browsers.md) | Firefox / LibreWolf presets, `customConfig.homeManager.browser`, the bookmark-secrets path, or Bitwarden autofill (extensions, desktop-app link, the Super+Shift+P picker) |
 | [docs/subtitles.md](docs/subtitles.md) | subtitles for Jellyfin, Bazarr config/providers, or the `bazarr-provision` unit |
 | [docs/music.md](docs/music.md) | anything music: Lidarr, Navidrome, Ombi requests, slskd/Soulseek, or the `soularr` bridge |
+| [docs/audiobooks.md](docs/audiobooks.md) | anything audiobooks: AudioBookRequest (requests, user accounts), Bookshelf (the Readarr fork), Audiobookshelf, the self-hosted rreading-glasses metadata proxy, or the yearly Hardcover token renewal |
 | [docs/parallel-sessions.md](docs/parallel-sessions.md) | another session is working on this config at the same time, or a `rebuild` was REFUSED because another worktree owns the live system |
 | [docs/vr.md](docs/vr.md) | the Quest 2 / WiVRn VR setup on gaming-pc, `vr-connect`, `dcs-vr-setup`, or a WiVRn version bump failing eval |
 | [docs/reverse-engineering.md](docs/reverse-engineering.md) | REA / Ghidra, the `re` launcher or `~/reverse-engineering` workspace, or bumping the pinned `rea-agents` version |
@@ -39,7 +40,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/forgejo.md](docs/forgejo.md) | our own git server on mini-server (Forgejo, `http://192.168.1.76:3000`): accounts, `tea`, branch protection, moving a repo off GitHub |
 | [docs/signal-calendar.md](docs/signal-calendar.md) | Signal chats → Radicale calendar proposals (`signal-calendar` on mini-server), or Radicale's write-only service accounts |
 | [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
-| [docs/hermes.md](docs/hermes.md) | the Hermes Agent assistant on mini-server: its Signal link, Gmail drafts, guardrails, or which LLM it uses (gaming-pc Ollama, no fallback) |
+| [docs/hermes.md](docs/hermes.md) | the Hermes Agent assistant on mini-server: its Signal link, Gmail drafts, guardrails, which LLM it uses (gaming-pc Ollama, no fallback), or its Webapp at `hermes.lan` with Hermes Desktop / Mobile |
 
 ## Choosing the Right Host to Work On
 
@@ -116,11 +117,15 @@ Defined in their own module, `modules/nixos/common/blaney-commands.nix` (gated o
 
 ### Persistent SSH sessions (tmux)
 
-On every SSH-enabled host, an interactive SSH login `exec`s into a persistent tmux session
-named `ssh` (`customConfig.services.ssh.persistentSessions.enable`, default on, in
-`modules/nixos/services/ssh.nix`). Disconnecting only detaches, so a long `claude` run keeps
-going; the next login reattaches. `ssh host cmd`, scp/rsync and VS Code Remote terminals are
-untouched. For a plain shell: `ssh -t <host> NO_TMUX=1 bash -i`.
+On every SSH-enabled host, an interactive SSH login opens `tm`, a picker that lists the
+host's tmux sessions: a number attaches one, Enter starts a new numbered session, a word
+starts (or attaches) a session by that name, `s` gives a plain shell
+(`customConfig.services.ssh.persistentSessions.enable`, default on, in
+`modules/nixos/services/ssh.nix`). One session per terminal is how several `claude` runs
+share a host. Disconnecting (`Ctrl-b d`) only detaches, so a run keeps going and can be
+picked again. `tm` also works by hand (inside tmux it switches session), and
+`ssh -t <host> tm <name>` goes straight to a session. `ssh host cmd`, scp/rsync and VS Code
+Remote terminals are untouched; `ssh -t <host> NO_TMUX=1 bash -i` skips the menu.
 
 ### NixOS Rebuild Commands
 
@@ -367,6 +372,9 @@ Available via `customConfig.homelab`:
 - Music: Lidarr + Navidrome (listen) + Ombi (request) + slskd/soularr (Soulseek) — see
   [docs/music.md](docs/music.md). Note Jellyseerr cannot do music requests, which is why
   Ombi exists as a *second* request portal.
+- Audiobooks: AudioBookRequest (request, `requests-books.lan`) + Bookshelf (maintained
+  Readarr fork) + Audiobookshelf (listen, `books.lan`), with a
+  self-hosted Hardcover metadata proxy — see [docs/audiobooks.md](docs/audiobooks.md).
 
 ## Networking, Firewall, and VPN
 

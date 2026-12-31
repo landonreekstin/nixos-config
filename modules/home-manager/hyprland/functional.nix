@@ -10,6 +10,29 @@ let
   # lives as long as the compositor and survives `hypr-desktop switch`.
   hyprOverview = pkgs.callPackage ../../../pkgs/hypr-overview { };
   desktopLib = import ./desktops/lib.nix { inherit lib; };
+
+  # Laptop Fn brightness keys (hardware.display.backlight / hardware.kbdBacklight).
+  # Screen: exponential steps (fine at the dark end) with a 1 % floor so it never
+  # goes fully black, plus an OSD in the swaync "brightness" style. The Waybar
+  # backlight module follows the sysfs value on its own.
+  brightnessStep = pkgs.writeShellScript "brightness-step" ''
+    bc=${pkgs.brightnessctl}/bin/brightnessctl
+    max=$($bc max)
+    # The floor is a raw value: `-n 1%` (with a space) leaves -n's optional
+    # argument empty, and `--min-value=1%` under -e floors at ~0.005 %, i.e. black.
+    floor=$(( max / 100 ))
+    case "$1" in
+      +*) $bc -q -e --min-value="$floor" set "''${1#+}%+" ;;
+      -*) $bc -q -e --min-value="$floor" set "''${1#-}%-" ;;
+    esac
+    # Linear percent, the same figure the Waybar backlight module shows.
+    pct=$(( $($bc get) * 100 / max ))
+    ${pkgs.libnotify}/bin/notify-send -a brightness -t 1500 \
+      -h string:x-canonical-private-synchronous:brightness -h "int:value:$pct" \
+      "Screen brightness" "$pct%" || true
+  '';
+  kbdBrightness = dir: "${pkgs.brightnessctl}/bin/brightnessctl -q -d asus::kbd_backlight set ${dir} && pkill -RTMIN+8 waybar";
+
   # Hyprland desktops that run without the shared waybar (desktops/lib.nix `waybar`).
   barless = lib.filter (n: n != customConfig.homeManager.hyprland.desktops.default
     && !config.hyprDesktops.${n}.waybar) customConfig.homeManager.hyprland.desktops.enabled;
@@ -388,6 +411,19 @@ in
           # The numpad's PgDn/PgUp (NumLock off) are different keysyms.
           "$ctrlMod $mainMod, KP_Next, exec, screen-dim -5"
           "$ctrlMod $mainMod, KP_Prior, exec, screen-dim +5"
+        ];
+
+        # Laptop Fn brightness keys: repeat while held, and work on the lock screen.
+        # Shift + an "up" key goes down instead: asus-laptop's Fn+F7 and Fn+F2 (the
+        # "down" keys) are dead in hardware and send no keysym at all.
+        bindel = lib.optionals customConfig.hardware.display.backlight.enable [
+          ", XF86MonBrightnessUp, exec, ${brightnessStep} +5"
+          ", XF86MonBrightnessDown, exec, ${brightnessStep} -5"
+          "SHIFT, XF86MonBrightnessUp, exec, ${brightnessStep} -5"
+        ] ++ lib.optionals customConfig.hardware.kbdBacklight.enable [
+          ", XF86KbdBrightnessUp, exec, ${kbdBrightness "+1"}"
+          ", XF86KbdBrightnessDown, exec, ${kbdBrightness "1-"}"
+          "SHIFT, XF86KbdBrightnessUp, exec, ${kbdBrightness "1-"}"
         ];
 
         # Keybindings

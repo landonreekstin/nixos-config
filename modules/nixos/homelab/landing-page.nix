@@ -103,6 +103,16 @@ let
             <span class="card-label">Ombi</span>
             <span class="card-desc">Music Requests</span>
           </a>
+          <a class="card" href="http://books.lan">
+            <span class="card-icon">📚</span>
+            <span class="card-label">Audiobookshelf</span>
+            <span class="card-desc">Audiobooks</span>
+          </a>
+          <a class="card" href="http://requests-books.lan">
+            <span class="card-icon">🔖</span>
+            <span class="card-label">AudioBookRequest</span>
+            <span class="card-desc">Audiobook Requests</span>
+          </a>
         </div>
       </div>
 
@@ -139,10 +149,20 @@ let
             <span class="card-label">Lidarr</span>
             <span class="card-desc">Music</span>
           </a>
+          <a class="card" href="http://bookshelf.lan">
+            <span class="card-icon">📖</span>
+            <span class="card-label">Bookshelf</span>
+            <span class="card-desc">Audiobooks</span>
+          </a>
           <a class="card" href="http://slskd.lan">
             <span class="card-icon">🔊</span>
             <span class="card-label">slskd</span>
             <span class="card-desc">Soulseek</span>
+          </a>
+          <a class="card" href="http://soularr.lan">
+            <span class="card-icon">🔗</span>
+            <span class="card-label">Soularr</span>
+            <span class="card-desc">Lidarr → Soulseek</span>
           </a>
           <a class="card" href="http://gamarr.lan">
             <span class="card-icon">🎮</span>
@@ -175,6 +195,16 @@ let
             <span class="card-label">Radicale</span>
             <span class="card-desc">Calendars &amp; contacts</span>
           </a>
+          <a class="card" href="https://hermes.lan">
+            <span class="card-icon">🪽</span>
+            <span class="card-label">Hermes</span>
+            <span class="card-desc">Assistant</span>
+          </a>
+          <a class="card" href="http://10.10.0.11:8080">
+            <span class="card-icon">🦙</span>
+            <span class="card-label">Ollama</span>
+            <span class="card-desc">Local LLM chat</span>
+          </a>
         </div>
       </div>
 
@@ -195,6 +225,16 @@ let
             <span class="card-icon">📦</span>
             <span class="card-label">Nix Cache</span>
             <span class="card-desc">Binary Cache</span>
+          </a>
+          <a class="card" href="http://files.lan/public/">
+            <span class="card-icon">📂</span>
+            <span class="card-label">Files</span>
+            <span class="card-desc">Public drop</span>
+          </a>
+          <a class="card" href="http://192.168.1.76:3000">
+            <span class="card-icon">🌿</span>
+            <span class="card-label">Forgejo</span>
+            <span class="card-desc">Git server</span>
           </a>
         </div>
       </div>

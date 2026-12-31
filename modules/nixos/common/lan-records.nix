@@ -17,6 +17,9 @@
     # Music stack: music -> Navidrome (listen), ombi -> requests,
     # lidarr -> album manager, slskd -> Soulseek client.
     "lidarr" "music" "ombi" "slskd" "soularr"
+    # Audiobooks: books -> Audiobookshelf (listen), bookshelf -> book manager,
+    # requests-books -> AudioBookRequest (requests).
+    "books" "bookshelf" "requests-books"
     # Read-only HTTP file drop for VPN users (homelab/public-files.nix).
     "files"
     # Games: gamarr -> PC game + ROM requests and downloads, qbittorrent ->
@@ -33,5 +36,6 @@
     { name = "vaultwarden.lan";   addr = "192.168.100.103"; }
     { name = "dashboard.lan";     addr = "192.168.100.103"; }
     { name = "cal.lan";           addr = "192.168.100.103"; }
+    { name = "hermes.lan";        addr = "192.168.100.103"; }
   ];
 }

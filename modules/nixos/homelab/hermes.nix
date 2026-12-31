@@ -14,6 +14,15 @@
 #
 # Secrets: one dotenv-style sops key `hermes-env` in the private mini-server file, merged
 # into $HERMES_HOME/.env by the upstream module. Keys it must hold are in docs/hermes.md.
+#
+# Webapp (`hermes.webapp`): the gateway also serves the Desktop workspace in a browser on
+# 127.0.0.1:<port>, published as https://<domain> by reverse-proxy-mini.nix. Hermes Desktop
+# (gaming-pc) and Hermes Mobile connect to it too. A non-loopback public_url turns on
+# upstream's sign-in gate. The credentials are HERMES_DASHBOARD_* keys in hermes-env: a basic
+# username, scrypt hash and signing secret, plus a session token for Desktop. If they are
+# missing, the gate fails closed: the Webapp stays off and Signal carries on. Anyone signed in
+# acts as lando. nginx refuses the host-terminal route, which would give a shell as `hermes`
+# outside the sandbox and the approvals.
 { config, lib, pkgs, inputs, private, ... }:
 
 let
@@ -117,6 +126,23 @@ in
       };
     };
 
+    webapp = {
+      enable = mkEnableOption ''
+        the Hermes Webapp (browser, Hermes Desktop and Hermes Mobile) behind sign-in, at
+        https://<domain> through nginx (credentials in hermes-env, see docs/hermes.md)
+      '';
+      domain = mkOption {
+        type = types.str;
+        default = "hermes.lan";
+        description = "Name the Webapp is served at (its vhost is in reverse-proxy-mini.nix).";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 9120;
+        description = "Loopback port of the gateway's Webapp listener (upstream default).";
+      };
+    };
+
     email.enable = mkOption {
       type = types.bool;
       default = true;
@@ -180,6 +206,18 @@ in
             # on other people's phones as coming from lando.
             reactions = false;
             ignore_stories = true;
+          };
+        }
+        # `settings` is rendered as-is (no module merging), so no mkIf in here.
+        // lib.optionalAttrs cfg.webapp.enable {
+          webapp = {
+            enabled = true;
+            # Loopback only, so nginx is the only way in. public_url engages the sign-in
+            # gate and is the only Host/Origin accepted besides loopback. Loopback proxies
+            # are trusted for X-Forwarded-Proto without being listed.
+            host = "127.0.0.1";
+            port = cfg.webapp.port;
+            public_url = "https://${cfg.webapp.domain}";
           };
         };
       };
@@ -252,6 +290,29 @@ in
           wait "$pid"
           tail -n +2 "$out"
           echo "Linked. Put the number in hermes-env as SIGNAL_ACCOUNT and SIGNAL_ALLOWED_USERS."
+        '')
+      ];
+    })
+
+    (lib.mkIf cfg.webapp.enable {
+      # `hermes-webapp-keys` asks for the Webapp password (no echo) and prints the
+      # HERMES_DASHBOARD_* lines to paste into hermes-env. The password itself is never stored:
+      # only upstream's scrypt hash (plugins/dashboard_auth/basic) is.
+      environment.systemPackages = [
+        (pkgs.writeShellScriptBin "hermes-webapp-keys" ''
+          set -eu
+          user=''${1:-lando}
+          printf 'Webapp password for %s: ' "$user" >&2; IFS= read -rs pw; echo >&2
+          printf 'Again: ' >&2; IFS= read -rs pw2; echo >&2
+          [ -n "$pw" ] && [ "$pw" = "$pw2" ] || { echo "Passwords empty or different." >&2; exit 1; }
+          hash=$(printf '%s\n' "$pw" | ${config.services.hermes-agent.package.hermesVenv}/bin/python3 -I -c \
+            'import sys; from plugins.dashboard_auth.basic import hash_password; print(hash_password(sys.stdin.readline().rstrip("\n")))')
+          echo "# Paste into hermes-env (sops secrets/mini-server.yaml in ~/nixos-private):" >&2
+          echo "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=$user"
+          # Single-quoted: the hash is full of $, which a dotenv reader must not expand.
+          echo "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH='$hash'"
+          echo "HERMES_DASHBOARD_BASIC_AUTH_SECRET=$(${pkgs.openssl}/bin/openssl rand -base64 32)"
+          echo "HERMES_DASHBOARD_SESSION_TOKEN=$(${pkgs.openssl}/bin/openssl rand -base64 33 | tr '+/' '-_')"
         '')
       ];
     })
