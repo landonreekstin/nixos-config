@@ -12,6 +12,7 @@ let
   cfg = config.customConfig.services.securityMonitor;
   host = config.networking.hostName;
   stateDir = "/var/lib/security-monitor";
+  activationMarker = "${stateDir}/last-activation";
   topicFile = if cfg.ntfyTopicFile == null then "" else cfg.ntfyTopicFile;
 
   notify = pkgs.writeShellApplication {
@@ -160,10 +161,13 @@ Expected? Run: sudo security-ack"
 
   # File drift: content fingerprints of security-critical files, every 5 minutes.
   # "managed" files are rewritten by every rebuild (accounts, sudoers, sshd config),
-  # so they only alert when they change while /run/current-system did not; after a
-  # rebuild their new state is taken as the baseline. "fixed" files (host keys, any
-  # authorized_keys in a home, secret keys) alert on every change, rebuild or not.
-  # Each change alerts once: the baseline moves on after the push. Not auditd on
+  # so they only alert when they change while no activation ran; after a rebuild
+  # their new state is taken as the baseline. An activation is seen by the marker
+  # ${activationMarker}, bumped by every switch/test/boot: /run/current-system alone
+  # misses a rebuild that re-activates the same toplevel, which still rewrites them.
+  # "fixed" files (host keys, any authorized_keys in a home, secret keys) alert on
+  # every change, rebuild or not. Each change alerts once: the baseline moves on
+  # after the push. Not auditd on
   # purpose: activation rewrites /etc/passwd and friends on every switch, and the
   # kernel audit log would turn each rebuild into a burst of noise.
   fileSnapshot = paths: pkgs.writeShellScript "security-file-snapshot" ''
@@ -184,7 +188,8 @@ Expected? Run: sudo security-ack"
     export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk ]}
     d=${stateDir}/files
     mkdir -p "$d"
-    sys=$(readlink /run/current-system)
+    # The live system plus the last activation: either moving means a rebuild ran.
+    sys="$(readlink /run/current-system) $(cat ${activationMarker} 2>/dev/null || true)"
 
     # changed <old> <new>: every path added, removed or modified.
     changed() { awk 'NR==FNR { old[$2] = $1; next } { seen[$2] = 1; if (old[$2] != $1) print $2 }
@@ -409,6 +414,16 @@ in
     systemd.timers.security-kernel-check = lib.mkIf cfg.kernelDrift.enable {
       wantedBy = [ "timers.target" ];
       timerConfig = { OnCalendar = "daily"; Persistent = true; RandomizedDelaySec = "1h"; };
+    };
+
+    # Bumped on every activation, after accounts and /etc are rewritten, so fileCheck
+    # counts a same-path re-activation as a rebuild too.
+    system.activationScripts.security-monitor-activation-marker = lib.mkIf cfg.fileDrift.enable {
+      deps = lib.filter (n: config.system.activationScripts ? ${n}) [ "users" "etc" ];
+      text = ''
+        mkdir -p ${stateDir} && chmod 0700 ${stateDir}
+        date +%s.%N > ${activationMarker}
+      '';
     };
 
     systemd.services.security-file-check = lib.mkIf cfg.fileDrift.enable {
