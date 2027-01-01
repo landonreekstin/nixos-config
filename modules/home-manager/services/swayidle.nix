@@ -5,8 +5,9 @@ let
   isHyprland = lib.elem "hyprland" customConfig.desktop.environments;
   idleCfg = customConfig.desktop.idle;
   # Reference the configured swaylock package (may be swaylock-effects from theme).
-  # Run in background (&) so swayidle's -w flag doesn't block it from firing
-  # subsequent timeouts (e.g. dpms off) or resume commands while lock is active.
+  # Idle/explicit locks run in background (&) so swayidle's -w flag doesn't block it
+  # from firing subsequent timeouts (e.g. dpms off) or resume commands while locked.
+  # before-sleep is the one exception: see lockBeforeSleep.
   swaylockBin = "${config.programs.swaylock.package}/bin/swaylock";
   playerctlBin = "${pkgs.playerctl}/bin/playerctl";
   pactlBin = "${pkgs.pulseaudio}/bin/pactl";
@@ -26,6 +27,41 @@ let
       esac
     ''}
     exec ${swaylockBin}
+  '';
+  # before-sleep (lid close): upstream swaylock, not the theme's swaylock-effects.
+  # After an s2idle resume swaylock-effects 1.7.0.0 stopped redrawing on Hyprland
+  # (no ring or key feedback, while still taking input); upstream swaylock redraws
+  # fine (asus-laptop, 2026-12-31). It reads the live theme config (night-mode
+  # swaps it) filtered to the options upstream knows, since it refuses unknown
+  # ones; clock, blur, screenshots, fade and grace are effects-only.
+  # It blocks until the screen is really locked (-f forks only once the session
+  # lock is acquired), so swayidle -w holds the suspend until then, and the ring
+  # stays visible while idle so the lock shows before anything is typed.
+  # A desktop's own lockCommand has no -f, so it stays backgrounded.
+  upstreamSwaylockOptions = [
+    "color" "ignore-empty-password" "show-failed-attempts" "image" "scaling" "tiling"
+    "show-keyboard-layout" "hide-keyboard-layout" "disable-caps-lock-text"
+    "indicator-caps-lock" "indicator-idle-visible" "no-unlock-indicator"
+    "font" "font-size" "indicator-radius" "indicator-thickness"
+    "indicator-x-position" "indicator-y-position" "line-uses-inside" "line-uses-ring"
+  ] ++ lib.concatMap (part: map (state: "${part}${state}-color") [ "" "-clear" "-caps-lock" "-ver" "-wrong" ])
+    [ "inside" "line" "ring" "text" ]
+  ++ [ "bs-hl-color" "caps-lock-bs-hl-color" "caps-lock-key-hl-color" "key-hl-color"
+       "layout-bg-color" "layout-border-color" "layout-text-color" "separator-color" ];
+  liveSwaylockConfig = "${config.xdg.configHome}/swaylock/config";
+  lockBeforeSleep = pkgs.writeShellScript "lock-before-sleep" ''
+    ${pidofBin} swaylock >/dev/null && exit 0
+    ${lib.optionalString (desktopLocks != [ ]) ''
+      case "${desktopLib.current}" in
+        ${lib.concatMapStrings (n: "${n}) ${config.hyprDesktops.${n}.lockCommand} & exit 0 ;;\n") desktopLocks}
+      esac
+    ''}
+    conf="''${XDG_RUNTIME_DIR:-/tmp}/swaylock-sleep.conf"
+    {
+      [ -r "${liveSwaylockConfig}" ] && ${grepBin} -E '^(${lib.concatStringsSep "|" upstreamSwaylockOptions})(=|$)' "${liveSwaylockConfig}"
+      echo indicator-idle-visible
+    } > "$conf"
+    exec ${pkgs.swaylock}/bin/swaylock -C "$conf" -f
   '';
   # Script that skips locking if any MPRIS player is active (Spotify, browser media,
   # Jellyfin in Librewolf, etc.), if audio is actively playing, or if a mic is open.
@@ -72,7 +108,7 @@ in
     # is still coerced, but with a warning on every eval.
     events = {
       # Lock unconditionally on sleep/explicit lock — don't skip for media
-      before-sleep = lockNow;
+      before-sleep = "${lockBeforeSleep}";
       lock = lockNow;
     };
   };
