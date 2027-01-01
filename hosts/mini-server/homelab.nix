@@ -21,8 +21,13 @@
     # docs/self-hosted-apps.md
     radicale.enable = true;
 
+    # lando's OwnTracks <-> em's HA iOS app, over WireGuard only: docs/location-sharing.md
+    locationSharing.enable = true;
+
     homeAssistant = {
       enable = true;
+      # Claude's admin token + ha-api / ha-ws (docs/home-assistant.md)
+      apiToken.enable = true;
       # Stays on unstable, and this is a FLOOR, not a preference — do not "clean it
       # up" onto stable just because stable's version looks new enough.
       #

@@ -25,6 +25,7 @@ let
     "f-117.desktop"
     "vibenote.desktop" # his VibeNote app (modules/nixos/programs/vibenote.nix)
     "vibin8n.desktop" # his vibin8n app (~/projects/vibin8n puts this launcher in place)
+    "submission-grappling.desktop" # his grappling notes folder (hosts/blaney-pc/home.nix)
   ];
 
 
@@ -84,6 +85,13 @@ let
     menuitem:hover { background: ${c.boardHi}; }
   '';
 
+  # The dock as it is configured now: the loop below runs the installed copy each time
+  # round, so a dock restart (his Thunderstorm button, desktop.nix) picks up a rebuild's
+  # new favourites and dock code instead of the ones baked in at login.
+  dockStart = pkgs.writeShellScriptBin "glade-dock-start" ''
+    exec ${glade}/bin/glade-dock ${lib.escapeShellArg (builtins.toJSON favourites)} ${css}
+  '';
+
   # Kept up like the glade: if the dock ever exits it comes back after a moment.
   dockLoop = pkgs.writeShellScript "glade-dock-loop" ''
     # Wait (up to 15 s) for glade-desktop to finish putting the main screen first
@@ -93,8 +101,9 @@ let
       sleep 0.5
     done
     while true; do
-      ${glade}/bin/glade-dock ${lib.escapeShellArg (builtins.toJSON favourites)} ${css} \
-        > "''${XDG_RUNTIME_DIR:-/tmp}/glade-dock.log" 2>&1
+      exe="/etc/profiles/per-user/$USER/bin/glade-dock-start"
+      [ -x "$exe" ] || exe="${dockStart}/bin/glade-dock-start"
+      "$exe" > "''${XDG_RUNTIME_DIR:-/tmp}/glade-dock.log" 2>&1
       sleep 2
     done
   '';
@@ -107,6 +116,7 @@ let
 in
 {
   config = lib.mkIf desktop.enabled {
+    home.packages = [ dockStart ];
     # glade-dock itself is on the PATH with the glade (desktop.nix), for the title bars'
     # minimise button there.
     hyprDesktops.glade.extraConfig = ''

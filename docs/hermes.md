@@ -157,14 +157,14 @@ joins the gateway's pause process, so use Signal for anything that runs commands
 Besides Signal, Hermes has its own UI: chats with streaming tool output, approvals, cron, skills
 and files. The gateway serves it as the **Webapp** on `127.0.0.1:9120`, and nginx publishes it
 as **https://hermes.lan** (local CA, LAN and WireGuard only, never port-forwarded). Hermes
-Desktop and Hermes Mobile are clients of that same listener. Every client shares one gateway,
+Desktop and the phone are clients of that same listener. Every client shares one gateway,
 so a chat started on the phone shows on the desktop, and approvals wait in both.
 
 | Client | Where | Sign-in |
 |---|---|---|
 | Browser | anything that trusts the local CA, at `https://hermes.lan` | username + password |
 | Hermes Desktop (Electron) | gaming-pc (`programs.hermesDesktop`) | session token |
-| Hermes Mobile (Nous' app) | the phone, Owner profile, tunnel on | username + password |
+| Vanadium home-screen app | the phone, tunnel on (Hermes Mobile rejects the local CA) | username + password |
 
 ### Sign-in
 
@@ -208,19 +208,26 @@ it reads the NSS store (`~/.pki/nssdb`), not `/etc/ssl`. Add the local CA root t
 (`certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n homelab-ca -i <root.crt>`) and make that
 declarative if it is needed.
 
-### Hermes Mobile (phone)
+### The phone: Webapp from Vanadium (Hermes Mobile doesn't work)
 
-1. Install "Hermes Agent by Nous Research" from Play (sandboxed Google Play in Owner). Only
-   install the one published by Nous Research.
-2. With the `at-home`/`remote` tunnel on: **Connect to a Self-Hosted Server**, Direct,
-   `https://hermes.lan` (no port). Sign in with the username and password in the browser
-   window it opens.
-3. **If it won't connect** (a certificate error): most Android apps ignore user-installed CAs,
-   and ours is one. Use the Webapp as a PWA instead: open `https://hermes.lan` in Vanadium →
-   menu → **Add to Home screen**. It's the same UI, without push.
+**Hermes Mobile cannot connect** to `hermes.lan`. Tried on 2026-12-31: "Dashboard discovery
+failed: java.security.cert.CertPathValidatorException". The app trusts only public CAs, not
+user-installed ones like our local CA. GrapheneOS can't add a system CA without root, and
+nothing on the server side changes that. A packet capture showed the TLS handshake reach nginx
+and the phone hang up after the certificate, so DNS, the VPN route and nginx are fine.
 
-Push notifications need upstream's `hermes-mobile-app-connector` plugin and Nous' push relay
-(previews end-to-end encrypted). They are not set up.
+What the phone uses instead: with the `at-home`/`remote` tunnel on, open `https://hermes.lan` in
+Vanadium, sign in with the username and password, then menu → **Add to Home screen**. It's the
+same UI as the app, without push.
+
+**To make the app work later:** mini-server needs a publicly trusted certificate. The way that
+keeps Hermes LAN/VPN-only is a domain we own, a Let's Encrypt certificate by DNS-01 challenge
+(nothing opened to the internet; only the hostname shows up in CT logs), and a NAS DNS record for
+that name. Ruled out: Tailscale Serve (Android allows one VPN at a time, so it fights the
+WireGuard tunnel) and Cloudflare Tunnel (puts Hermes on the public internet behind a password).
+
+Push notifications would also need upstream's `hermes-mobile-app-connector` plugin and Nous'
+push relay (previews end-to-end encrypted). They are not set up.
 
 ### Checks (on mini-server)
 
