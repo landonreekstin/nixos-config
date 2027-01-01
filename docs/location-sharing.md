@@ -38,8 +38,8 @@ HA automation: person.em moves → republished on owntracks/em/iphone → a frie
   both with passwords in sops (`secrets/mini-server.yaml` in nixos-private):
   - `lando` (`mosquitto-owntracks-owner`): reads `owntracks/#` and writes only `owntracks/lando/#`.
   - `homeassistant` (`mosquitto-homeassistant`): reads and writes `owntracks/#`.
-- **HA** listens only to `owntracks/lando/#`, so em's republished position doesn't become a
-  second tracker for her.
+- **HA** listens to `owntracks/#` (HA's parser needs the `#` right where the username goes). em's republished position
+  therefore also becomes `device_tracker.em_iphone`. That entity is disabled, and it is not one of `person.em`'s trackers.
 - **ntfy topic** `location-ntfy-topic` (sops, readable by hass only). It is separate from the
   security-alert topic.
 - **em's access:** her restricted peer (see the private networking doc) is `rdr-to`'d from

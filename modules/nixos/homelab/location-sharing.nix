@@ -129,9 +129,11 @@ in
     services.home-assistant = {
       extraComponents = [ "mqtt" "owntracks" ];
       config = {
-        # Only the owner's own topics: em's republished position must not become a
-        # second device_tracker for her.
-        owntracks.mqtt_topic = "owntracks/${cfg.owner.user}/#";
+        # owntracks.mqtt_topic stays at its default, owntracks/#: HA reads the user from
+        # wherever "#" sits, so owntracks/lando/# breaks parsing ("Can't parse topic").
+        # The viewer's republished position therefore also shows up as
+        # device_tracker.<viewer>_<device>. It is disabled in the entity registry and
+        # is not one of person.<viewer>'s trackers.
 
         shell_command.location_viewed_notify = "${notifyViewed}";
 
