@@ -30,6 +30,7 @@
     ./local-acme-ca.nix
     ./vaultwarden.nix
     ./radicale.nix
+    ./location-sharing.nix
     ./home-assistant.nix
     ./wyoming.nix
     ./gamarr.nix
