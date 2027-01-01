@@ -128,7 +128,7 @@ the NAS's `/mnt/storage/`, and every peer's phone/PC config by hand.
 | atl-mini-pc | 10.10.0.19 | Restricted | Added 2026-11-19. Always-on split tunnel (AllowedIPs 10.10.0.2/32, 10.10.0.11/32) from `hosts/atl-mini-pc/networking.nix`. Inbound exception: pf passes tcp/22 from 10.10.0.2/10.10.0.11 to it, like blaney-pc. See [hosts/atl-mini-pc.md](hosts/atl-mini-pc.md). |
 | Lando (asus-laptop) | 10.10.0.20 | Full | Added 2026-12-19. Full tunnel (`0.0.0.0/0, ::/0`) with a preshared key (`/etc/wireguard/psk-asus-laptop`); in `<git_peers>`. Off by default, for use away from home (`hosts/asus-laptop/networking.nix`). |
 
-Restricted peers can reach (all via the legacy 192.168.1.76 alias, rdr'd to the NAS at 192.168.100.76, except The Batman and R62D, which go to gaming-pc): the public file drop (port 80, which pf rdrs to the NAS's **public-only listener on 8081**, never nginx :80, see [nas-public-share.md](runbooks/nas-public-share.md) step 4), The Batman netplay (7845, see below) and R62D (6262, see below) on gaming-pc, Jellyfin (8096), Jellyseerr (5055), article2pod/reader (8100) on the NAS, and game-control dashboard (8080) + Vaultwarden (8222) + browser-puck (8787, see below) on mini-server. Blaney's two peers (.5, .17) can also reach Forgejo (3000) on mini-server, see [Forgejo](#forgejo-port-3000). Transmission is no longer exposed to restricted peers. All other traffic blocked via `<restricted_peers>` PF table.
+Restricted peers can reach (all via the legacy 192.168.1.76 alias, rdr'd to the NAS at 192.168.100.76, except The Batman and R62D, which go to gaming-pc): the public file drop (port 80, which pf rdrs to the NAS's **public-only listener on 8081**, never nginx :80, see [nas-public-share.md](runbooks/nas-public-share.md) step 4), The Batman netplay (7845, see below) and R62D (6262, see below) on gaming-pc, Jellyfin (8096), Jellyseerr (5055), article2pod/reader (8100) on the NAS, and game-control dashboard (8080) + Vaultwarden (8222) + browser-puck (8787, see below) on mini-server. Blaney's two peers (.5, .17) can also reach Forgejo (3000) on mini-server, see [Forgejo](#forgejo-port-3000). One restricted peer can also reach Audiobookshelf (13378), AudioBookRequest (8790) and Home Assistant (8123), see [Per-peer exceptions](#per-peer-exceptions-audiobooks-and-home-assistant). Transmission is no longer exposed to restricted peers. All other traffic blocked via `<restricted_peers>` PF table.
 
 ## NAS-behind-firewall specifics
 
@@ -411,6 +411,32 @@ rule; the reply matches the out-state. Rules where a restricted peer *opens* the
 toward gaming-pc (The Batman, R62D at `.76`) don't need it, because the reply comes from
 10.10.0.11, which isn't restricted. The atl-mini-pc SSH rule (10.10.0.19, also restricted) has
 the same shape and probably the same problem.
+
+### Per-peer exceptions: audiobooks and Home Assistant
+
+One restricted peer (named in the private copy) gets three extra ports on `192.168.1.76`, all
+`quick` rules above the `<restricted_peers>` block and matched on its source address only:
+
+| Port | Goes to | What | Doc |
+|------|---------|------|-----|
+| 13378 | NAS | Audiobookshelf (listen: web player or phone app) | [audiobooks.md](audiobooks.md) |
+| 8790 | NAS | AudioBookRequest (request books) | [audiobooks.md](audiobooks.md) |
+| 8123 | mini-server | Home Assistant: the peer's iPhone HA app reports its user's location and shows the "Where's lando?" dashboard (added 2026-12-31) | [location-sharing.md](location-sharing.md) (PR #403) |
+
+All three have their own logins. Bookshelf (the book grabber, :8787) stays admin-only; that
+port on the legacy IP is browser-puck anyway. No NAT: the services see the peer's own 10.10.0.x, and
+mini-server's firewall already accepts 8123 from anywhere.
+
+```
+abs_port = "13378"
+abr_port = "8790"
+ha_port  = "8123"
+pass in quick on wg0 proto tcp from <peer> to $nas_legacy_ip port { $abs_port, $abr_port } rdr-to $nas_host    keep state
+pass in quick on wg0 proto tcp from <peer> to $nas_legacy_ip port $ha_port                   rdr-to $mini_server keep state
+```
+
+To give another peer one of these, add a rule of the same shape with its address (and commit
+`/etc/pf.conf` to `openbsd-dotfiles`).
 
 ### Forgejo (port 3000)
 
