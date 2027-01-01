@@ -21,6 +21,9 @@
     # docs/self-hosted-apps.md
     radicale.enable = true;
 
+    # lando's OwnTracks <-> em's HA iOS app, over WireGuard only: docs/location-sharing.md
+    locationSharing.enable = true;
+
     homeAssistant = {
       enable = true;
       # Stays on unstable, and this is a FLOOR, not a preference — do not "clean it

@@ -41,6 +41,7 @@ in `docs/` — read the matching file when the task calls for it:
 | [docs/signal-calendar.md](docs/signal-calendar.md) | Signal chats → Radicale calendar proposals (`signal-calendar` on mini-server), or Radicale's write-only service accounts |
 | [docs/self-hosted-apps.md](docs/self-hosted-apps.md) | self-hosting the services that replace Google on lando's GrapheneOS phone (Radicale, Memos, linkding, Immich): which host, and how the phone reaches them |
 | [docs/hermes.md](docs/hermes.md) | the Hermes Agent assistant on mini-server: its Signal link, Gmail drafts, guardrails, which LLM it uses (gaming-pc Ollama, no fallback), or its Webapp at `hermes.lan` (browser, Hermes Desktop, the phone; why Hermes Mobile can't connect) |
+| [docs/location-sharing.md](docs/location-sharing.md) | sharing location between lando's GrapheneOS phone and em's iPhone: OwnTracks + Mosquitto, the HA "Where's lando?" script and its ntfy alert, or phone settings for it |
 
 ## Choosing the Right Host to Work On
 
