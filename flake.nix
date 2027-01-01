@@ -13,17 +13,10 @@
     # Signal migrates ~/.config/Signal forward to a newer database schema and then
     # refuses to open it with an older build, so a host must never be handed a
     # signal-desktop older than the one that last touched its database. Bump this
-    # rev forward when Signal needs updating; never move it backwards.
+    # rev forward when Signal needs updating; never move it backwards. Currently 8.39.3
+    # (nixos-26.05, set 2026-12-28). Check it with docs/flake-updates.md "Pinned inputs".
     nixpkgs-signal = {
-      url = "github:NixOS/nixpkgs/c043004d1c6985732bcc1cbc5a9c9aecbbb4e0f0";
-    };
-
-    # Version floor for ollama only (modules/nixos/programs/local-llm.nix). A model newer
-    # than the packaged Ollama won't load ("unknown architecture"), and the stable
-    # channel lags months behind; Qwen4 needs 0.40.21+. The module uses whichever is
-    # newer, this or nixpkgs-unstable's. Bump the rev forward when a model needs it.
-    nixpkgs-ollama = {
-      url = "github:NixOS/nixpkgs/a349d4b3ce421fa2a68b233bf13609665ebf0884";
+      url = "github:NixOS/nixpkgs/505a3d0ea1cff0c36bfe65abd7497257969d9071";
     };
 
     nur = {

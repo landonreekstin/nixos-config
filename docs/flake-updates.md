@@ -162,6 +162,53 @@ The "update now" button runs **`update-shutdown`**, which is also a plain CLI co
 every host: git pull → rebuild → power off, i.e. the weekly run on demand. (Do not confuse
 it with `rebuild-shutdown`, which rebuilds the flake already on disk and never fetches.)
 
+## Pinned inputs and version floors
+
+`nix flake update` moves every input except the ones pinned to an exact rev, so those are
+the inputs that quietly go stale. The rest of this section is about them.
+Today there is one, and it is a **floor**, not a pin: the module uses whichever is newer,
+the floor's package or the channel's.
+
+| Input | Used by | Guards against |
+|---|---|---|
+| `nixpkgs-signal` | `modules/nixos/unstable-overlay.nix` | signal-desktop going *below* a version that already migrated `~/.config/Signal` to a newer schema (older builds then refuse to open it). Hit on gaming-pc 2026-09-14, when a vanished `update/*` branch dropped it back to `main`. |
+
+A floor only does anything while it is **newer than at least one branch a host might fall
+back to**. A floor older than every channel can never win, so it protects nothing.
+`nixpkgs-signal` sat at 8.25.0 from September to December while every channel shipped
+8.36+. The rule for Signal is to move the floor forward to the newest version any host
+has run (the current `update/*` branch's), and never back.
+
+**When to check:** at every release upgrade, whenever a week's update touches one of
+these packages, and otherwise about once a month. Print each floor against both channels:
+
+```bash
+L=$(git show origin/main:flake.lock)   # or origin/update/YYYY-WNN
+rev() { echo "$L" | jq -r --arg k "$1" '.nodes as $n | $n[$n.root.inputs[$k]].locked.rev'; }
+for inp in nixpkgs nixpkgs-unstable nixpkgs-signal; do
+  printf '%-18s ' "$inp"
+  nix eval --impure --raw --expr "let p = import (builtins.fetchTarball
+    \"https://github.com/NixOS/nixpkgs/archive/$(rev $inp).tar.gz\") { config.allowUnfree = true; };
+    in \"signal=\${p.signal-desktop.version}\""; echo
+done
+```
+
+Then, for each floor:
+- **Floor at or below both channels, and no host is ahead of them:** remove it, unless it
+  still guards against a rollback. Signal's always does, so bump it instead.
+- **Floor behind what a host has already run:** bump it to the rev that host ran.
+- **Floor ahead of both channels:** it is doing its job. Keep it.
+
+Removed floors, kept here so they are easy to bring back:
+- `nixpkgs-ollama` (`modules/nixos/programs/local-llm.nix`), removed 2026-12-28. It held
+  Ollama at 0.40.21+ for Qwen4 until `nixpkgs-unstable` caught up (0.40.26). If a new
+  model needs a newer Ollama than unstable has ("unknown architecture"), restore it from
+  git history.
+
+The other kind of pin is per host: `customConfig.packages.unstable-override` in
+`hosts/*/apps.nix` moves a package to unstable, usually because stable was too old or
+broken. Most of those entries are unnecessary after a release upgrade, so prune them then.
+
 ## For Claude: how to handle common requests
 
 **"Approve the update" / "let it merge"** — do nothing. The NAS auto-merges on the following Monday's run automatically. There is no action needed; manually merging via `gh pr merge` is wrong and bypasses the soak period.
@@ -215,7 +262,9 @@ no IPMI. Revert this PR only after every host has been rebooted onto the new rel
 `feat/` prefix keeps both automations out of it.
 
 **3. Bump two lines and relock.** `nixpkgs` and `home-manager` (`release-XX.YY`) move
-together. Every other input either `follows` nixpkgs or floats.
+together. Every other input either `follows` nixpkgs or floats, except the pinned floors:
+run the check in [Pinned inputs and version floors](#pinned-inputs-and-version-floors),
+and prune each host's `unstable-override` list while you are at it.
 
 **4. Gate on builds, not evals.** `nix eval` type-checks; it does not compile. The 26.05
 upgrade's two worst findings — a `buildEnv` collision that made `optiplex` unbuildable, and

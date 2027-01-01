@@ -22,5 +22,6 @@
     ./local-llm.nix
     ./simplex.nix
     ./hermes-desktop.nix
+    ./distrobox.nix
   ];
 }
