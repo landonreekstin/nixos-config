@@ -26,6 +26,8 @@
 
     homeAssistant = {
       enable = true;
+      # Claude's admin token + ha-api / ha-ws (docs/home-assistant.md)
+      apiToken.enable = false;  # TODO: true once ha-claude-token is in sops
       # Stays on unstable, and this is a FLOOR, not a preference — do not "clean it
       # up" onto stable just because stable's version looks new enough.
       #

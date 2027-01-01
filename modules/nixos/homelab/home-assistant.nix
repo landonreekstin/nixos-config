@@ -1,5 +1,5 @@
 # ~/nixos-config/modules/nixos/homelab/home-assistant.nix
-{ config, pkgs, lib, ... }:
+{ config, pkgs, lib, private, ... }:
 
 let
   cfg = config.customConfig.homelab.homeAssistant;
@@ -22,9 +22,14 @@ in
       default = null;
       description = "Override the Home Assistant package (e.g. to pin a newer version for backup restore compatibility).";
     };
+    # docs/home-assistant.md "Claude's API access"
+    apiToken.enable = mkEnableOption ''
+      a long-lived HA admin token (sops `ha-claude-token`, root-only) plus the root
+      commands `ha-api` (REST) and `ha-ws` (websocket), so Claude can set up
+      integrations, users, people and dashboards without the UI'';
   };
 
-  config = lib.mkIf cfg.enable {
+  config = lib.mkIf cfg.enable (lib.mkMerge [ {
     services.home-assistant = {
       enable = true;
       package = basePackage;
@@ -76,5 +81,64 @@ in
       cat "$_ha_cfg.new" > "$_ha_cfg"
       rm -f "$_ha_cfg.new"
     '';
-  };
+  }
+
+  (lib.mkIf cfg.apiToken.enable (let
+    tokenFile = config.sops.secrets.ha-claude-token.path;
+    base = "http://127.0.0.1:${toString cfg.port}";
+
+    # ha-api <METHOD> <path under /api/> [json body]
+    #   ha-api GET states | jq ...
+    #   ha-api POST services/script/locate_lando '{}'
+    #   ha-api POST config/config_entries/flow '{"handler":"mqtt"}'
+    haApi = pkgs.writeShellScriptBin "ha-api" ''
+      set -euo pipefail
+      [ $# -ge 2 ] || { echo "usage: ha-api <METHOD> <path under /api/> [json body]" >&2; exit 2; }
+      method=$1 path=''${2#/}; path=''${path#api/}
+      token=$(tr -d '\n\r ' < ${tokenFile})
+      args=(-fsS -X "$method" -H "Authorization: Bearer $token" -H "Content-Type: application/json")
+      [ $# -ge 3 ] && args+=(--data "$3")
+      exec ${pkgs.curl}/bin/curl "''${args[@]}" "${base}/api/$path"
+    '';
+
+    # ha-ws '<json message>' ['<json message>' ...]: one websocket session, one result
+    # line per message (ids are filled in). For what REST can't do: users, people,
+    # dashboards, entity registry.
+    #   ha-ws '{"type":"person/list"}'
+    #   ha-ws '{"type":"config/entity_registry/update","entity_id":"x.y","disabled_by":"user"}'
+    haWsPy = pkgs.python3.withPackages (p: [ p.websockets ]);
+    haWs = pkgs.writeShellScriptBin "ha-ws" ''
+      exec ${haWsPy}/bin/python3 -I ${pkgs.writeText "ha-ws.py" ''
+        import asyncio, json, sys
+        import websockets
+
+        async def main():
+            token = open("${tokenFile}").read().strip()
+            async with websockets.connect("ws://127.0.0.1:${toString cfg.port}/api/websocket", max_size=None) as ws:
+                await ws.recv()
+                await ws.send(json.dumps({"type": "auth", "access_token": token}))
+                if json.loads(await ws.recv())["type"] != "auth_ok":
+                    sys.exit("ha-ws: auth failed (token revoked?)")
+                for i, raw in enumerate(sys.argv[1:], start=1):
+                    msg = json.loads(raw)
+                    msg["id"] = i
+                    await ws.send(json.dumps(msg))
+                    while True:
+                        r = json.loads(await ws.recv())
+                        if r.get("id") == i and r.get("type") == "result":
+                            print(json.dumps({k: r.get(k) for k in ("success", "result", "error")}))
+                            break
+
+        asyncio.run(main())
+      ''} "$@"
+    '';
+  in {
+    # Root-only: anyone holding it is an HA admin.
+    sops.secrets.ha-claude-token = {
+      sopsFile = private.secret "mini-server";
+      mode = "0400";
+    };
+    environment.systemPackages = [ haApi haWs ];
+  }))
+  ]);
 }

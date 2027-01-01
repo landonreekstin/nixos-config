@@ -9,18 +9,18 @@ Module: `modules/nixos/homelab/location-sharing.nix`
 lando (GOS): OwnTracks, MQTT mode ──WG──▶ Mosquitto :1883 (mini-server) ──▶ HA owntracks
                                   ◀── "reportLocation" command ────────────── HA script
 em (iPhone): Home Assistant app ──WG──▶ HA :8123 (mobile_app) ──▶ person.em
-HA automation: person.em moves → republished on owntracks/em/iphone → a friend on lando's map
 ```
 
 ## What it does, and what it can't do
 
 - **lando → em, on demand.** lando's phone reports only on significant moves. When em taps
-  **"Where's lando?"** on her HA dashboard, `script.locate_lando` sends OwnTracks'
+  **"Where's lando?"** on her HA dashboard, `script.locate_lando` fires an event, and an automation sends OwnTracks'
   `reportLocation` command, and his phone answers within seconds. It also sends an ntfy push
   to lando: "em checked your location". The push holds no location, and he doesn't have to
   approve anything.
-- **em → lando, periodic.** Her HA app reports on significant moves and zone changes. lando
-  sees her as a friend in OwnTracks, or on the map at `homeassistant.lan`.
+- **em → lando, periodic.** Her HA app reports on significant moves and zone changes. Her
+  location stays in HA only: lando sees it on HA's map (the app, or `homeassistant.lan`), not in
+  OwnTracks.
 - **Her location can't be requested on demand.** iOS only lets a server wake an app through
   Apple's push service (APNs). HA would reach APNs through its push relay, which is a third
   party. So her side stays periodic.
@@ -36,10 +36,9 @@ HA automation: person.em moves → republished on owntracks/em/iphone → a frie
 - **Mosquitto** listens on 1883. The host firewall admits only lando's phone peer
   (`owner.allowFrom`, default `10.10.0.3`); HA connects over loopback. It has two accounts,
   both with passwords in sops (`secrets/mini-server.yaml` in nixos-private):
-  - `lando` (`mosquitto-owntracks-owner`): reads `owntracks/#` and writes only `owntracks/lando/#`.
+  - `lando` (`mosquitto-owntracks-owner`): reads and writes only `owntracks/lando/#`.
   - `homeassistant` (`mosquitto-homeassistant`): reads and writes `owntracks/#`.
-- **HA** listens to `owntracks/#` (HA's parser needs the `#` right where the username goes). em's republished position
-  therefore also becomes `device_tracker.em_iphone`. That entity is disabled, and it is not one of `person.em`'s trackers.
+- **HA** listens to `owntracks/#` (its parser needs the `#` exactly where the username goes).
 - **ntfy topic** `location-ntfy-topic` (sops, readable by hass only). It is separate from the
   security-alert topic.
 - **em's access:** her restricted peer (see the private networking doc) is `rdr-to`'d from
@@ -56,13 +55,14 @@ Config flows can't be set from YAML:
 2. Add **OwnTracks**. HA shows a webhook URL: ignore it, we use MQTT.
 3. Settings → People: create em as a **user** (not admin), and persons `lando` (tracker
    `device_tracker.lando_phone` from OwnTracks) and `em` (her iPhone, once her app is
-   signed in). The automation expects the entity id `person.em`.
+   signed in).
 4. On em's dashboard, add a button card: name "Where's lando?", tap action *perform action*
    `script.locate_lando`. Next to it, add a map card showing `person.lando`.
 
 Done 2026-12-31. em's dashboard is `/em-home` (the button, a map of both of you, and the
 lamps). Her user is `em`, in the *Users* group. All of it was done through HA's API with a
-temporary token, so steps 1–4 only need repeating on a fresh HA.
+token, so steps 1–4 only need repeating on a fresh HA. Claude can redo them with `ha-api` /
+`ha-ws` (docs/home-assistant.md).
 
 ## Phone setup
 
