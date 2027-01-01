@@ -122,7 +122,7 @@ in
         #
         # For the viewer's feedback card, the script then waits for the phone's answer
         # (an OwnTracks location with t = "r", the reply to reportLocation) and records
-        # the outcome in input_text.locate_<owner>_status: asking → ok | no_answer.
+        # the outcome in input_text.locate_<owner>_status: asking → ok | no_answer (→ late, when the phone answers after all).
         # Waiting and setting a helper are not admin-only. The tst check skips the
         # retained previous reply that a fresh subscription is handed straight away.
         input_text."locate_${cfg.owner.user}_status" = {
@@ -186,6 +186,31 @@ in
               };
             }
           ];
+        }
+        # The script gives up after 45 s ("no_answer"), but the QoS 1 request is still
+        # waiting on the broker. When the phone comes back and answers, switch em's card
+        # to "late": found, and his phone was offline until then.
+        {
+          id = "location_sharing_locate_${cfg.owner.user}_late_answer";
+          alias = "Mark a late answer from ${cfg.owner.user}'s phone";
+          mode = "single";
+          max_exceeded = "silent";
+          triggers = [{
+            trigger = "mqtt";
+            topic = ownerTopic;
+            value_template = "{{ 'fresh' if value_json.t is defined and value_json.t == 'r' and (value_json.tst | int(0)) > (now().timestamp() | int) - 300 else 'old' }}";
+            payload = "fresh";
+          }];
+          conditions = [{
+            condition = "state";
+            entity_id = "input_text.locate_${cfg.owner.user}_status";
+            state = "no_answer";
+          }];
+          actions = [{
+            action = "input_text.set_value";
+            target.entity_id = "input_text.locate_${cfg.owner.user}_status";
+            data.value = "late";
+          }];
         }];
       };
     };

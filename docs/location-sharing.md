@@ -21,13 +21,14 @@ em (iPhone): Home Assistant app ──WG──▶ HA :8123 (mobile_app) ──�
 - **em sees how it went.** A status card under the button reads "Asking lando's phone…", then
   "Found lando" once his phone has actually replied, or "lando's phone didn't answer" after
   45 s, with how old the map position is. The script waits for the OwnTracks reply (`t: r`)
-  and records the outcome in `input_text.locate_lando_status` (`idle` / `asking` / `ok` /
+  and records the outcome in `input_text.locate_lando_status` (`idle` / `asking` / `ok` / `late` /
   `no_answer`). The card is a Markdown card on `/em-home` (HA storage, not Nix).
 - **Phone offline (VPN off, no signal):** the ntfy alert still arrives. It goes first, over
   the internet from mini-server to ntfy.sh, with no dependence on the phone's tunnel. The
   request is published with MQTT **QoS 1**, and OwnTracks keeps a persistent session, so
   Mosquitto holds it and delivers it when the phone reconnects. The map then catches up by
-  itself, even though em's card already said "didn't answer".
+  itself, and an automation switches em's card from "didn't answer" to "Found lando: his
+  phone was offline and answered when it came back" (status `late`).
 - **em → lando, periodic.** Her HA app reports on significant moves and zone changes. Her
   location stays in HA only: lando sees it on HA's map (the app, or `homeassistant.lan`), not in
   OwnTracks.
