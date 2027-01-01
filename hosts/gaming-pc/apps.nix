@@ -96,6 +96,10 @@
       # modules/nixos/programs/prin-rpg.nix.
       prin-rpg.enable = true;
 
+      # distrobox (rootless podman): Arch/Ubuntu containers for software that resists Nix
+      # packaging. modules/nixos/programs/distrobox.nix.
+      distrobox.enable = true;
+
       sub-of-seas = {
         enable = true;
         host = true;
