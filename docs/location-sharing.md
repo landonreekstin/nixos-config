@@ -18,6 +18,11 @@ em (iPhone): Home Assistant app ──WG──▶ HA :8123 (mobile_app) ──�
   `reportLocation` command, and his phone answers within seconds. It also sends an ntfy push
   to lando: "em checked your location". The push holds no location, and he doesn't have to
   approve anything.
+- **em sees how it went.** A status card under the button reads "Asking lando's phone…", then
+  "Found lando" once his phone has actually replied, or "lando's phone didn't answer" after
+  45 s, with how old the map position is. The script waits for the OwnTracks reply (`t: r`)
+  and records the outcome in `input_text.locate_lando_status` (`idle` / `asking` / `ok` /
+  `no_answer`). The card is a Markdown card on `/em-home` (HA storage, not Nix).
 - **em → lando, periodic.** Her HA app reports on significant moves and zone changes. Her
   location stays in HA only: lando sees it on HA's map (the app, or `homeassistant.lan`), not in
   OwnTracks.
