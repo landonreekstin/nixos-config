@@ -60,6 +60,10 @@ Config flows can't be set from YAML:
 4. On em's dashboard, add a button card: name "Where's lando?", tap action *perform action*
    `script.locate_lando`. Next to it, add a map card showing `person.lando`.
 
+Done 2026-12-31. em's dashboard is `/em-home` (the button, a map of both of you, and the
+lamps). Her user is `em`, in the *Users* group. All of it was done through HA's API with a
+temporary token, so steps 1–4 only need repeating on a fresh HA.
+
 ## Phone setup
 
 **lando, OwnTracks (F-Droid), Owner profile:**
