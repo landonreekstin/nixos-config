@@ -65,14 +65,25 @@ sudo dd if=$(readlink -f result)/iso/*.iso of=/dev/sdX bs=4M status=progress con
    ./scripts/deploy-host.sh <hostname> <target-ip>
    # For VPN/WireGuard: ./scripts/deploy-host.sh <hostname> <wg-ip> 22
    ```
-4. Script handles: age key derivation, `.sops.yaml` update, secrets encryption,
-   disk wipe/partition (disko), NixOS install, hardware config capture
-5. After target reboots into NixOS, commit from gaming-pc:
-   ```bash
-   git add hosts/<hostname>/hardware-configuration.nix secrets/<hostname>.yaml .sops.yaml
-   git commit -m "feat(<hostname>): deploy — hardware config and age key"
-   git push
-   ```
+4. The script:
+   - generates the host's SSH host key and its **post-quantum sops age key**
+     (`age-keygen -pq`, like `modules/nixos/sops.nix`) and ships both with the install,
+     so secrets decrypt on the first boot;
+   - adds the key to the right `.sops.yaml`: `~/nixos-private` when the host sets
+     `customConfig.private.checkout`, this repo's otherwise (blaney-pc, atl-mini-pc).
+     The anchor and a `secrets/<hostname>.yaml` rule are created if missing; a
+     re-deploy replaces the old key. `--common` also adds it to `secrets/common.yaml`
+     (opt-in: only hosts that use the shared secrets);
+   - writes the password hashes, re-encrypts every secrets file to the new recipients
+     (`sops updatekeys`), and stops **before the wipe** unless the new key decrypts
+     each file it should;
+   - private hosts: commits `~/nixos-private` locally, and installs with its
+     committed tree in place of `private-stub` (nixos-anywhere has no `--override-input`);
+   - runs nixos-anywhere (disko wipe, install, hardware config capture), then commits
+     the hardware config here.
+5. Nothing is pushed unless you answer `y` at the end or pass `--push`. If the install
+   fails, the script prints the `git reset` that undoes the key commit. Preview the key
+   changes with no target and no commits: `./scripts/deploy-host.sh --dry-run [--common] <hostname>`.
 6. On lando's machines only: SSH in and run `post-install` to set up GitHub SSH access
 
 ## Fallback: On-target online install (no LAN access to gaming-pc)
@@ -95,11 +106,9 @@ Before deploying, the host config must exist in git:
 - `hosts/<hostname>/default.nix` — with `sopsPassword = true` in the user block
 - `hosts/<hostname>/disko-config.nix` — disk layout
 - `hosts/<hostname>/hardware-configuration.nix` — placeholder (`{}`) or generated
-- `.sops.yaml` — anchor `&<hostname>` with `age1PLACEHOLDER_<hostname>` and a
-  creation rule for `secrets/<hostname>.yaml`
-
-After first deploy, `scripts/deploy-host.sh` fills in the real age key and
-generates the hardware config automatically.
+- nothing in `.sops.yaml`: `scripts/deploy-host.sh` adds the host's anchor and
+  creation rule (to `~/nixos-private/.sops.yaml` for private hosts) and generates the
+  hardware config.
 
 After first boot, run `post-install` to complete setup and establish Git access.
 
