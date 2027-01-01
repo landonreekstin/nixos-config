@@ -6,6 +6,8 @@
     gaming.enable = true;
     # Quest 2 over USB via WiVRn (DCS World first). See docs/vr.md.
     vr.enable = true;
+    # QEMU/KVM + virt-manager for a Windows 11 VM (UEFI + TPM). modules/nixos/profiles/virtualization.nix.
+    virtualization.enable = true;
     development = {
       fpga-ice40.enable = true;
       kernel.enable = true;

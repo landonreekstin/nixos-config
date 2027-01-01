@@ -9,5 +9,6 @@
   imports = [
     ./gaming.nix
     ./vr.nix
+    ./virtualization.nix
   ];
 }
