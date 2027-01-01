@@ -168,16 +168,22 @@ in
           max_exceeded = "silent";
           triggers = [{ trigger = "event"; event_type = "locate_${cfg.owner.user}_requested"; }];
           actions = [
+            # The alert goes first and doesn't depend on the phone: it goes to ntfy.sh over
+            # the internet, so it arrives even while the phone's VPN is off.
+            {
+              action = "shell_command.location_viewed_notify";
+              continue_on_error = true;
+            }
+            # QoS 1: OwnTracks keeps a persistent MQTT session, so if the phone is offline
+            # (VPN off, no signal) Mosquitto holds the request and delivers it when the
+            # phone reconnects. The map then updates by itself.
             {
               action = "mqtt.publish";
               data = {
                 topic = "${ownerTopic}/cmd";
+                qos = 1;
                 payload = builtins.toJSON { _type = "cmd"; action = "reportLocation"; };
               };
-            }
-            {
-              action = "shell_command.location_viewed_notify";
-              continue_on_error = true;
             }
           ];
         }];
