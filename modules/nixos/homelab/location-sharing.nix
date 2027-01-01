@@ -119,11 +119,46 @@ in
         # The script only fires an event. mqtt.publish and shell_command are admin-only
         # actions, and a script runs as whoever pressed the button (em is not an admin:
         # "Unauthorized"). The automation has no user attached, so it may run them.
+        #
+        # For the viewer's feedback card, the script then waits for the phone's answer
+        # (an OwnTracks location with t = "r", the reply to reportLocation) and records
+        # the outcome in input_text.locate_<owner>_status: asking → ok | no_answer.
+        # Waiting and setting a helper are not admin-only. The tst check skips the
+        # retained previous reply that a fresh subscription is handed straight away.
+        input_text."locate_${cfg.owner.user}_status" = {
+          name = "Where's ${cfg.owner.user}? status";
+          max = 16;
+          initial = "idle";
+        };
+
         script."locate_${cfg.owner.user}" = {
           alias = "Where's ${cfg.owner.user}?";
           icon = "mdi:map-marker-radius";
           mode = "single";
-          sequence = [{ event = "locate_${cfg.owner.user}_requested"; }];
+          max_exceeded = "silent";
+          sequence = [
+            {
+              action = "input_text.set_value";
+              target.entity_id = "input_text.locate_${cfg.owner.user}_status";
+              data.value = "asking";
+            }
+            { event = "locate_${cfg.owner.user}_requested"; }
+            {
+              wait_for_trigger = [{
+                trigger = "mqtt";
+                topic = ownerTopic;
+                value_template = "{{ 'fresh' if value_json.t is defined and value_json.t == 'r' and (value_json.tst | int(0)) > (now().timestamp() | int) - 60 else 'old' }}";
+                payload = "fresh";
+              }];
+              timeout = "00:00:45";
+              continue_on_timeout = true;
+            }
+            {
+              action = "input_text.set_value";
+              target.entity_id = "input_text.locate_${cfg.owner.user}_status";
+              data.value = "{{ 'no_answer' if wait.trigger is none else 'ok' }}";
+            }
+          ];
         };
 
         "automation location_sharing" = [{
