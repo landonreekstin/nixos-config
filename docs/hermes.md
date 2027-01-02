@@ -59,6 +59,7 @@ settings (all in `hermes.nix` and `hermes-env`) are what keep that safe:
 | A shell command it shouldn't run | `approvals.mode = "manual"`: every flagged command waits for approval. **This still applies inside the sandbox:** Hermes skips its prompts only for an *isolated* container, and the `/workspace` bind makes ours count as one with host access (`approval/gate.py`) |
 | It wanders the filesystem, or sends Signal messages behind the approval | **Terminal sandbox** (`hermes.sandbox`, `hermes-sandbox.nix`): commands run in a rootless podman container, see below |
 | It changes the calendar | It can't. `hermes.calendar` gives it a local read-only copy, and Radicale only lets `hermes-calendar` read |
+| It controls the house, or learns where em is | HA user `hermes` (not admin), and `HASS_ENTITY_ALLOWLIST` = the lamps, their plan scripts and the weather. `person.*` and `script.locate_*` are refused (tested 2027-01-01) |
 | It reacts to messages | `reactions = false`. A reaction would show on other people's phones as lando's |
 | Someone else opens the Webapp | LAN/WireGuard only, behind a password or session token, over HTTPS. nginx refuses `/api/host-terminal`, a shell as `hermes` outside the sandbox. See [Webapp, Desktop and phone](#webapp-desktop-and-phone) |
 
@@ -119,6 +120,35 @@ joins the gateway's pause process, so use Signal for anything that runs commands
 - **Password:** Hermes never holds the Radicale password, only the sync unit does.
 - **More calendars:** add their ids to `hermes.calendar.calendars`. Adding events stays
   with lando, or with signal-calendar's 👍 ([signal-calendar.md](signal-calendar.md)).
+
+## Home (`hermes.home`)
+
+`modules/nixos/homelab/hermes-home.nix`. HA does everything that must happen on time; Hermes
+adds language and the calendar. HA's side is in [home-assistant.md](home-assistant.md#lamps).
+
+| What | How | gaming-pc off |
+|---|---|---|
+| "lamps off", "movie at 8", "leave the lamps alone tonight", "wake me at 5:30 Monday" in chat | Nous' `homeassistant` plugin (`ha_*` tools) | no answer |
+| Morning brief, 07:00: calendar, weather, unread mail | cron `morning-brief` | `morning-brief-plain` sends calendar and weather unwritten |
+| Wake lights for tomorrow, 21:15 | cron `wake-plan`: first event before 08:30 → 90 min earlier; a day off → off. Silent if nothing changes | usual times |
+| Leaving-home nudge (rain ≥ 50% in 8 h, an event in 6 h) | HA → webhook `127.0.0.1:8644/webhooks/leaving-home` → script → Signal. **No model** | works |
+
+- **Facts come from `hermes-home/home_context.py`**, run on the host before the model. So cron
+  runs need no terminal: `platform_toolsets.cron` is `homeassistant` only. A cron job you ask
+  Hermes for in chat gets the same limit.
+- **The cron jobs are declared in Nix** (`jobs`). `hermes-home-jobs.service` creates or updates
+  them by name. Try one now: `hermes cron run morning-brief` (as `hermes`, `HERMES_HOME` set).
+- **The plugin is pinned and patched** (`hermes-home/plugin.patch`). Nix-built Hermes reports
+  version 0.0.0, so the plugin's minimum version is checked at build time instead. The patch
+  rejects misplaced fields (gpt-oss:20b put the color outside `data`, and the lamp came on
+  wrong while it reported success) and appends our house notes to the tool description. Notes in
+  a skill didn't work: the model rarely opened it. `tools.tool_search` is off for the same
+  reason. Bump the pin together with the `hermes-agent` input.
+- **No approval prompt** covers `ha_call_service`. The allowlist (`hermes.home.entities`) is the
+  limit, so only add things that are harmless if a hostile mail got them switched.
+- **Secrets:** `hermes-home-env` (`HASS_TOKEN` of HA user `hermes`, `SIGNAL_HOME_CHANNEL`,
+  `HOME_WEBHOOK_SECRET`) and `hass-hermes-webhook` (the same webhook secret, for HA). The HA
+  password of `hermes` was thrown away; only the token is used.
 
 **Revoke it at any time:** phone → Signal → Settings → Linked devices → remove "Hermes
 (mini-server)". Revoke the Gmail app password at myaccount.google.com → App passwords.

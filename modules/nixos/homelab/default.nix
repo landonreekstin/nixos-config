@@ -44,6 +44,7 @@
     ./hermes.nix
     ./hermes-sandbox.nix
     ./hermes-calendar.nix
+    ./hermes-home.nix
     ./signal-calendar.nix
     ./game-backup.nix
     ./private-backup.nix

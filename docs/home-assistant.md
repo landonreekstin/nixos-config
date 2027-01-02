@@ -61,9 +61,31 @@ delete `claude`. To replace it, create a new one, then put it in sops:
 private repo, and `rebuild`. If the token is revoked, `ha-ws` says `auth failed` and
 `ha-api` returns 401.
 
+## Lamps
+
+`hosts/mini-server/home-assistant/automations.yaml` (the header comment explains the schedule);
+helpers, `sensor.wake_lights_at` and `binary_sensor.gloomy` are in `hosts/mini-server/homelab.nix`.
+
+- **Only when lando is home.** Anything that turns a lamp on first calls
+  `script.lando_home_check` (`location-sharing.nix`): it asks his phone for a fix at that
+  moment, waits up to 30 s, and falls back to the last known position. An unknown position counts as home.
+  It sends no alert. Morning Lights Off is not gated.
+- **Arriving home** after the evening started turns the lamps on at the evening's current
+  color, if all are off and he was away 15 min (60 min after 22:00). HA restarts reset that clock.
+- **Gloomy days** (rain, snow, fog, or "cloudy" with ≥ 85% cover): warm white 50% from 08:00 until
+  the evening lights, once a day.
+- **One-off plans:** `script.set_wake_lights`, `skip_evening_lights`, `plan_movie`
+  (`home_modes_scripts.yaml`), from the HA app or Hermes.
+- **Alerts** (a lamp unreachable for 20 min, Google AI voice down after a reload attempt) go to
+  ntfy topic `ha-alerts-ntfy-topic` (sops). No Hermes involved.
+
+To test with a fake location, `ha-api POST states/person.lando …` works until the phone's next
+report, which can come within seconds.
+
 ## Users
 
 | User | Group | Notes |
 |---|---|---|
 | `lando` | admin | owner |
 | `em` | users | her iPhone's HA app; dashboard `/em-home`; location sharing ([location-sharing.md](location-sharing.md)) |
+| `hermes` | users | Hermes' token, local only ([hermes.md](hermes.md#home-hermeshome)) |

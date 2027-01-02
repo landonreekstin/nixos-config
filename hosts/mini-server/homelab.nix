@@ -1,5 +1,5 @@
 # ~/nixos-config/hosts/mini-server/homelab.nix
-{ config, pkgs, lib, unstablePkgs, ... }:
+{ config, pkgs, lib, unstablePkgs, private, ... }:
 
 {
   customConfig.homelab = {
@@ -105,6 +105,8 @@
     # The Webapp at https://hermes.lan, for Hermes Desktop (gaming-pc), Hermes Mobile and
     # browsers. Sign-in keys in hermes-env: docs/hermes.md "Webapp, Desktop and phone".
     hermes.webapp.enable = true;
+    # The lamps, the morning brief, wake-light planning and the leaving-home nudge.
+    hermes.home.enable = true;
 
     # Plans in Signal chats proposed in Note to Self, added to Radicale on a thumbs-up:
     # docs/signal-calendar.md
@@ -131,14 +133,25 @@
   environment.etc."home-assistant/automations.yaml".source = ./home-assistant/automations.yaml;
   environment.etc."home-assistant/evening_lamps_scripts.yaml".source =
     ./home-assistant/evening_lamps_scripts.yaml;
+  environment.etc."home-assistant/home_modes_scripts.yaml".source =
+    ./home-assistant/home_modes_scripts.yaml;
   environment.etc."home-assistant/custom_sentences/en/weather.yaml".source =
     ./home-assistant/custom_sentences/en/weather.yaml;
   systemd.services.home-assistant.preStart = lib.mkAfter ''
     ln -sf /etc/home-assistant/automations.yaml /var/lib/hass/automations.yaml
     ln -sf /etc/home-assistant/evening_lamps_scripts.yaml /var/lib/hass/evening_lamps_scripts.yaml
+    ln -sf /etc/home-assistant/home_modes_scripts.yaml /var/lib/hass/home_modes_scripts.yaml
     mkdir -p /var/lib/hass/custom_sentences/en
     ln -sf /etc/home-assistant/custom_sentences/en/weather.yaml /var/lib/hass/custom_sentences/en/weather.yaml
   '';
+
+  # ntfy topic for home alerts (a lamp or the voice assistant is down). Its own topic, so
+  # hass can't post to the security one.
+  sops.secrets.ha-alerts-ntfy-topic = {
+    sopsFile = private.secret "mini-server";
+    owner = "hass";
+    mode = "0400";
+  };
 
   # Voice forecasts from the National Weather Service. The NWS integration has no YAML
   # setup: add it once in the UI (any email as the API key) and type KSTL as the station.
@@ -191,7 +204,14 @@
       # home-assistant/evening_lamps_scripts.yaml. The labelled `script <name>` key
       # merges these scripts with script.weather_forecast below.
       "script evening_lamps" = "!include evening_lamps_scripts.yaml";
+      # One-off plans: wake lights, "leave the lamps alone tonight", movie dimming.
+      "script home_modes" = "!include home_modes_scripts.yaml";
       input_text = {
+        evening_lamp_target = { name = "Evening lamps: current target"; max = 100; };
+        evening_started = { name = "Evening lamps: started at"; max = 40; };
+        evening_skip_day = { name = "Evening lamps: leave alone on"; max = 10; };
+        gloomy_lamps_day = { name = "Gloomy day lamps: last used"; max = 10; };
+        wake_plan = { name = "Wake lights: plan"; max = 16; };
         evening_lamp_snapshot = {
           name = "Evening lamps: last seen";
           max = 255;
@@ -201,6 +221,49 @@
           max = 255;
         };
       };
+
+      input_datetime.movie_at = { name = "Movie dim at"; has_date = true; has_time = true; };
+      input_number.movie_brightness = { name = "Movie brightness"; min = 1; max = 100; unit_of_measurement = "%"; };
+
+      template = [
+        {
+          sensor = [{
+            # Today's wake lights. input_text.wake_plan ("2027-01-04 05:30" or
+            # "2027-01-04 off") wins on its own day; otherwise 6:14 Mon-Thu.
+            name = "Wake lights at";
+            unique_id = "wake_lights_at";
+            device_class = "timestamp";
+            state = ''
+              {% set plan = states('input_text.wake_plan') %}
+              {% if plan[:10] == now().date() | string %}{% set t = plan[11:] %}
+              {% elif now().weekday() < 4 %}{% set t = '06:14' %}
+              {% else %}{% set t = 'off' %}{% endif %}
+              {{ none if t == 'off' else today_at(t) }}
+            '';
+          }];
+          binary_sensor = [{
+            # NWS calls both "Mostly cloudy" and "Overcast" cloudy, so a heavy overcast also
+            # needs met.no's cloud cover. The delays ride out a flapping observation.
+            name = "Gloomy";
+            unique_id = "gloomy";
+            delay_on = "00:10:00";
+            delay_off = "00:20:00";
+            state = ''
+              {% set nws = states('${weather}') %}
+              {% set sky = nws if nws not in ['unknown', 'unavailable'] else states('weather.forecast_home') %}
+              {{ sky in ['rainy', 'pouring', 'lightning', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail', 'fog']
+                 or (sky == 'cloudy' and state_attr('weather.forecast_home', 'cloud_coverage') | float(100) >= 85) }}
+            '';
+          }];
+        }
+      ];
+
+      shell_command.home_alert = "${pkgs.writeShellScript "home-alert" ''
+        topic=$(cat ${config.sops.secrets.ha-alerts-ntfy-topic.path} 2>/dev/null)
+        [ -n "$topic" ] || { echo "no ntfy topic" >&2; exit 1; }
+        exec ${pkgs.curl}/bin/curl -fsS -m 15 -H "Title: Home" -H "Tags: house" \
+          --data-raw "$1" "https://ntfy.sh/$topic" >/dev/null
+      ''} \"{{ message }}\"";
 
       intent_script.WeatherForecast = {
         # Action-local variables don't reach the speech template; only the sequence's
