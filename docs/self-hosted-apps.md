@@ -28,6 +28,8 @@ does not:
 | 1 | **linkding** | browser bookmarks across devices | `services.linkding` | Web app / PWA in Vanadium; share-to-linkding from the browser |
 | 2 | **Immich** | Google Photos | `services.immich` | **Immich** app (F-Droid) |
 
+The assistant on the phone (replacing Gemini) is [voice-assistant.md](voice-assistant.md).
+
 Location sharing with em (OwnTracks on the phone, Home Assistant on her iPhone) is its own doc:
 [location-sharing.md](location-sharing.md).
 

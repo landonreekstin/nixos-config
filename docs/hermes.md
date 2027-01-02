@@ -153,6 +153,12 @@ adds language and the calendar. HA's side is in [home-assistant.md](home-assista
 **Revoke it at any time:** phone → Signal → Settings → Linked devices → remove "Hermes
 (mini-server)". Revoke the Gmail app password at myaccount.google.com → App passwords.
 
+## From the voice assistant
+
+"Ask Hermes to …" said to the [voice assistant](voice-assistant.md) arrives on the webhook route
+`assistant` (`hermes-home.nix`), and the answer goes to Signal. A webhook run can't ask for
+approval, so anything that needs one is refused there.
+
 ## Setup (once)
 
 1. **Secrets.** In `~/nixos-private`, add key `hermes-env` to `secrets/mini-server.yaml`

@@ -28,6 +28,8 @@
       enable = true;
       # Claude's admin token + ha-api / ha-ws (docs/home-assistant.md)
       apiToken.enable = true;
+      # gaming-pc's Ollama answers Assist, Google AI when it is off (docs/voice-assistant.md)
+      voiceFallback.enable = true;
       # Stays on unstable, and this is a FLOOR, not a preference — do not "clean it
       # up" onto stable just because stable's version looks new enough.
       #
@@ -107,6 +109,10 @@
     hermes.webapp.enable = true;
     # The lamps, the morning brief, wake-light planning and the leaving-home nudge.
     hermes.home.enable = true;
+
+    # Alarms, reminders, calendar, calls, search for the assistant on lando's phone:
+    # docs/voice-assistant.md
+    phoneAssistant.enable = true;
 
     # Plans in Signal chats proposed in Note to Self, added to Radicale on a thumbs-up:
     # docs/signal-calendar.md

@@ -13,7 +13,8 @@
 # (measured). So the service holds no Radicale password at all. A localhost-only nginx
 # listener holds it and passes only a `PUT` with `If-None-Match: *` of a
 # `signal-cal-*.ics` into the one calendar. Anything else gets 403 there, and Radicale's
-# own port answers 401 without the credential.
+# own port answers 401 without the credential. The voice assistant adds its events through the
+# same gate, as `assistant-*.ics` (phone-assistant.nix).
 { config, lib, pkgs, private, ... }:
 
 let
@@ -99,7 +100,7 @@ in
       enable = true;
       virtualHosts.signal-calendar-caldav-gate = {
         listen = [{ addr = "127.0.0.1"; port = cfg.gatePort; }];
-        locations."~ ^${gatePath}signal-cal-[0-9a-f-]+\\.ics$".extraConfig = ''
+        locations."~ ^${gatePath}(signal-cal|assistant)-[0-9a-f-]+\\.ics$".extraConfig = ''
           limit_except PUT { deny all; }
           if ($http_if_none_match != "*") { return 403; }
           client_max_body_size 64k;

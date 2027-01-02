@@ -61,6 +61,11 @@ delete `claude`. To replace it, create a new one, then put it in sops:
 private repo, and `rebuild`. If the token is revoked, `ha-ws` says `auth failed` and
 `ha-api` returns 401.
 
+## Voice assistant
+
+The speaker and the phone share one assistant: local AI first, Google AI as backup. See
+[voice-assistant.md](voice-assistant.md).
+
 ## Lamps
 
 `hosts/mini-server/home-assistant/automations.yaml` (the header comment explains the schedule);
