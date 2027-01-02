@@ -230,6 +230,16 @@ in
               deliver = "signal";
               deliver_only = true;
             };
+            # "Ask Hermes to ..." said to the voice assistant (phone-assistant.nix). Only a
+            # spoken phrase gets here, never the voice model. Same guardrails as in chat, but
+            # a webhook run can't ask for approval, so anything that needs one is refused.
+            routes.assistant = {
+              secret = "\${HOME_WEBHOOK_SECRET}";
+              signature = "gitlab";
+              toolsets = [ "hermes-signal" ];
+              prompt = "Lando said this to his voice assistant, for you to handle: {text}";
+              deliver = "signal";
+            };
           };
         };
       };

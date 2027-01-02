@@ -22,6 +22,10 @@ in
       default = null;
       description = "Override the Home Assistant package (e.g. to pin a newer version for backup restore compatibility).";
     };
+    # docs/voice-assistant.md. The Ollama entry, the chain and the pipelines are HA storage.
+    voiceFallback.enable = mkEnableOption ''
+      the pieces for a local voice assistant with a cloud fallback: HA's Ollama integration
+      and Entity Fallback, which puts several conversation agents behind one entity'';
     # docs/home-assistant.md "Claude's API access"
     apiToken.enable = mkEnableOption ''
       a long-lived HA admin token (sops `ha-claude-token`, root-only) plus the root
@@ -82,6 +86,13 @@ in
       rm -f "$_ha_cfg.new"
     '';
   }
+
+  (lib.mkIf cfg.voiceFallback.enable {
+    services.home-assistant = {
+      extraComponents = [ "ollama" ];
+      customComponents = [ (pkgs.callPackage ../../../pkgs/ha-entity-fallback { }) ];
+    };
+  })
 
   (lib.mkIf cfg.apiToken.enable (let
     tokenFile = config.sops.secrets.ha-claude-token.path;

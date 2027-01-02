@@ -1,0 +1,69 @@
+# Alarm, timer and reminder phrases that work without any AI, so also while gaming-pc is off,
+# and never go to Google. Anything phrased differently goes to the model, which has the same
+# scripts as tools. Answered by intent_script in ../phone-assistant.nix.
+#
+# "ask Hermes to ..." is only here, not a tool: a web page the model reads can't use it.
+language: "en"
+intents:
+  PhoneAlarm:
+    data:
+      - sentences:
+          - "(set|create|make|add) [(a|an|my)] alarm [for|at] <clock>"
+          - "(set|create|make|add) [(a|an|my)] alarm [for|at] <clock> {day}"
+          - "(set|create|make|add) [(a|an|my)] alarm [for] {day} [at|for] <clock>"
+      - sentences:
+          - "wake me [up] [at] <clock>"
+          - "wake me [up] [at] <clock> {day}"
+          - "wake me [up] {day} [at] <clock>"
+        slots:
+          wake: true
+  PhoneTimer:
+    data:
+      - sentences:
+          - "(set|start|create|make) [(a|an)] timer for <length>"
+          - "(set|start|create|make) [(a|an)] <length> timer"
+          - "[(a|an)] timer for <length>"
+          - "<length> timer"
+        # Only from the phone. The bedroom speaker keeps HA's own timers.
+        requires_context:
+          area:
+            value: "Phone"
+  PhoneReminder:
+    data:
+      - sentences:
+          - "remind me in <length> to {text}"
+          - "remind me to {text} in <length>"
+          - "remind me [at] <clock> to {text}"
+          - "remind me [at] <clock> {day} to {text}"
+          - "remind me {day} [at] <clock> to {text}"
+          - "remind me to {text} at <clock>"
+          - "remind me to {text} at <clock> {day}"
+          - "remind me to {text} {day} at <clock>"
+  AskHermes:
+    data:
+      - sentences:
+          - "(ask|tell) hermes [to] {text}"
+expansion_rules:
+  clock: "({hour}|{hour}:{minute}|{hour} {minute})[[ ]{ampm}]"
+  length: "{amount}[ |-]{unit}"
+lists:
+  hour: { range: { from: 0, to: 23 } }
+  minute: { range: { from: 0, to: 59 } }
+  amount: { range: { from: 1, to: 600 } }
+  ampm:
+    values:
+      - { in: "(am|a.m.|a.m|a m|in the morning)", out: "am" }
+      - { in: "(pm|p.m.|p.m|p m|in the afternoon|in the evening|at night)", out: "pm" }
+  day:
+    values:
+      - "today"
+      - "tonight"
+      - "tomorrow"
+      - { in: "tomorrow morning", out: "tomorrow_am" }
+      - { in: "in the morning", out: "am" }
+  unit:
+    values:
+      - { in: "(second|seconds)", out: 1 }
+      - { in: "(minute|minutes|min|mins)", out: 60 }
+      - { in: "(hour|hours)", out: 3600 }
+  text: { wildcard: true }

@@ -51,6 +51,9 @@ the admin. Later sign-ups wait for the admin to approve them.
 
 `llm-status` shows the units, installed and loaded models, VRAM, and these URLs.
 
+Home Assistant's [voice assistant](voice-assistant.md) on mini-server uses `gpt-oss:20b-64k` too, with
+Hermes' context size, and lets go of the VRAM 5 minutes after the last question.
+
 ## Offline: what keeps prompts on the box
 
 - **Ollama can only talk to localhost.** `IPAddressDeny=any` + `IPAddressAllow=localhost`
