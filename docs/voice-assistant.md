@@ -91,9 +91,12 @@ With `ha-api` / `ha-ws` ([home-assistant.md](home-assistant.md#claudes-api-acces
    the microphone. Swipe in from a bottom corner to open it.
 2. Android settings for the HA app: allow "Display over other apps", Do Not Disturb access,
    notification access (music control) and Camera (flashlight). Battery: Unrestricted.
-3. HA app → Companion app: websocket "Always". Under Manage sensors, turn on **Device locked** and
+3. HA app → Companion app → tap the server under "Servers & devices" → Persistent connection:
+   "Always". Back on the Companion app page, allow Background access. Under Manage sensors, turn on **Device locked** and
    **Media session**.
-4. Calls and texts by name: in DAVx⁵ turn on the `contacts` address book, and copy contacts into it.
+4. Calls and texts by name: in DAVx⁵ → Radicale account → CardDAV, turn on `Contacts` and sync. Then
+   export the contacts from the Contacts app to a `.vcf` and import that file into the DAVx⁵ address
+   book. Contacts saved in any other account (phone only, Google) never reach the assistant.
 
 WireGuard must be on. Without mini-server the assistant does nothing.
 
@@ -111,7 +114,7 @@ rebuild, expose the script to Assist.
 | Which agent answered | HA log: `entity_fallback` warns when it skips an agent |
 | A tool misbehaved | the script's trace in HA shows the exact arguments |
 | "The phone is locked" when it isn't | the Device locked sensor is off in the HA app |
-| Nothing happens on the phone | WireGuard, or the websocket setting. HA reports an error if the app isn't connected |
+| Nothing happens on the phone | WireGuard, or the Persistent connection setting. HA reports an error if the app isn't connected |
 | Opening the assistant does nothing after a GrapheneOS update | set the default assistant to None, then back to Home Assistant |
 | Search finds nothing | `journalctl -u searx`. Most engines block this address; `phoneAssistant.searchEngines` lists the ones that answered on 2027-01-01 |
 | Calendar, contacts or Hermes fail | `journalctl -u assistant-tools` |
