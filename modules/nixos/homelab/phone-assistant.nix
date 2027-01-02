@@ -213,6 +213,10 @@ in
 
     customConfig.homelab.radicale.serviceReaders.home-assistant = [ cfg.calendar cfg.contacts ];
 
+    # Speech recognition listens for favorite and recent contacts.
+    customConfig.homelab.wyoming.whisper.namesUrl =
+      lib.mkIf homelab.wyoming.enable "http://127.0.0.1:${toString cfg.port}/hints";
+
     sops.secrets.assistant-tools-radicale = {
       sopsFile = private.secret "mini-server";
       restartUnits = [ "assistant-tools.service" ];
@@ -242,6 +246,7 @@ in
 
         # Sandbox: no identity, no files, localhost only.
         DynamicUser = true;
+        StateDirectory = "assistant-tools"; # who was called or texted last
         UMask = "0077";
         ProtectSystem = "strict";
         ProtectHome = true;
@@ -616,7 +621,7 @@ in
           private = true;
           alias = "Call someone";
           description = "Open the phone's dialer with a contact's number filled in. Lando presses call himself.";
-          fields.name = textField "The contact's name." "Mom";
+          fields.name = textField "The name just as he said it. A first name is enough: the tool picks his favorite or latest contact, so don't ask which one first." "Mom";
           sequence = [
             (tool "/contacts" { name = "{{ name | default('') | string }}"; })
             { "if" = "{{ not response.content.ok }}"; "then" = answer; }
@@ -632,7 +637,7 @@ in
           alias = "Text someone";
           description = "Open a text message to a contact with the words filled in. It is not sent: lando presses send himself.";
           fields = {
-            name = textField "The contact's name." "Mom";
+            name = textField "The name just as he said it. A first name is enough: the tool picks his favorite or latest contact, so don't ask which one first." "Mom";
             message = textField "The message, written as lando would." "Running ten minutes late";
           };
           sequence = [

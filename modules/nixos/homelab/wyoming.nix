@@ -72,6 +72,26 @@ in
         default = "en";
         description = "Language code for Whisper STT.";
       };
+      computeType = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "int8";
+        description = "Precision, for models without a quantized (-int8) variant such as base.en.";
+      };
+      hints = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "Voice commands: nightstand lamp, flashlight, timer.";
+        description = ''
+          Words to listen for, as a short text. It matters more than the model's size
+          (docs/voice-assistant.md "Speech recognition"). Public: no names of people here.
+        '';
+      };
+      namesUrl = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "Local service that returns {\"names\": [...]}, added to the hints before each transcription.";
+      };
     };
     piper = {
       voice = mkOption {
@@ -127,6 +147,25 @@ in
       uri = "tcp://127.0.0.1:10300";
       model = cfg.whisper.model;
       language = cfg.whisper.language;
+      # The library must be named for hints to be allowed.
+      sttLibrary = if cfg.whisper.hints != null then "faster-whisper" else "auto";
+      initialPrompt = cfg.whisper.hints;
+      extraArgs = lib.optionals (cfg.whisper.computeType != null) [ "--compute-type" cfg.whisper.computeType ];
+    };
+    services.wyoming.faster-whisper.package = lib.mkIf (cfg.whisper.namesUrl != null)
+      (pkgs.wyoming-faster-whisper.overridePythonAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          cp ${./whisper-names.py} wyoming_faster_whisper/names.py
+          substituteInPlace wyoming_faster_whisper/dispatch_handler.py \
+            --replace-fail "initial_prompt=self._loader.initial_prompt," \
+              "initial_prompt=await asyncio.to_thread(with_names, self._loader.initial_prompt)," \
+            --replace-fail "from .const import Transcriber" \
+              "from .const import Transcriber
+          from .names import with_names"
+        '';
+      }));
+    systemd.services.wyoming-faster-whisper-home.environment = lib.mkIf (cfg.whisper.namesUrl != null) {
+      NAMES_URL = cfg.whisper.namesUrl;
     };
 
     services.wyoming.piper.servers."home" = {

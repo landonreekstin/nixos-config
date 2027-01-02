@@ -7,6 +7,7 @@ password and the Hermes webhook secret, so Home Assistant doesn't.
   POST /calendar/read  {"start": "2027-01-04", "end": "2027-01-05"}   end date is inclusive
   POST /calendar/add   {"title", "start", "minutes"?, "location"?}    start: date, or date + HH:MM
   POST /contacts       {"name"}
+  POST /hints          {}   names speech recognition should listen for (wyoming.nix)
   POST /search         {"query"}
   POST /hermes         {"text"}
 
@@ -17,6 +18,9 @@ import base64
 import json
 import os
 import re
+import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -170,9 +174,13 @@ def words(value):
     return re.findall(r"[^\W_]+", value.casefold())
 
 
+FAVORITE_LABELS = {"favorites", "favourites", "starred"}
+
+
 def parse_vcard(card):
-    """Names and phone numbers of one vCard 3.0 or 4.0."""
-    names, numbers = [], []
+    """What a lookup needs of one vCard 3.0 or 4.0. A DAVx5 label is a category on the contact, or
+    a group card that lists its members' UIDs, depending on its settings."""
+    c = {"uid": "", "names": [], "numbers": [], "labels": set(), "group": False, "members": set()}
     for line in re.sub(r"\r?\n[ \t]", "", card).splitlines():
         head, sep, value = line.partition(":")
         if not sep:
@@ -181,17 +189,43 @@ def parse_vcard(card):
         name = name.rpartition(".")[2].upper()
         value = value.replace("\\,", ",").replace("\\;", ";").strip()
         if name in ("FN", "NICKNAME") and value:
-            names.append(value)
+            c["names"].append(value)
+        elif name == "UID":
+            c["uid"] = value.removeprefix("urn:uuid:")
+        elif name == "CATEGORIES":
+            c["labels"] |= {v.strip().casefold() for v in value.split(",")}
+        elif name in ("KIND", "X-ADDRESSBOOKSERVER-KIND"):
+            c["group"] = value.lower() == "group"
+        elif name in ("MEMBER", "X-ADDRESSBOOKSERVER-MEMBER"):
+            c["members"].add(value.removeprefix("urn:uuid:"))
         elif name == "TEL":
             number = re.sub(r"[^\d+*#]", "", value.removeprefix("tel:"))
             if number:
                 kinds = " ".join(params).lower()
-                numbers.append({
+                c["numbers"].append({
                     "number": number,
-                    "type": next((k for k in ("cell", "home", "work") if k in kinds), "other"),
+                    "type": next((t for t in ("cell", "home", "work") if t in kinds), "other"),
                 })
-    numbers.sort(key=lambda n: n["type"] != "cell")
-    return names, numbers
+    c["numbers"].sort(key=lambda n: n["type"] != "cell")
+    return c
+
+
+def people(cards):
+    """Every card with a name and a number, and whether it has the Favorites label."""
+    parsed = [parse_vcard(c) for c in cards]
+    starred = set()
+    for c in parsed:
+        if c["group"] and any(n.casefold() in FAVORITE_LABELS for n in c["names"]):
+            starred |= c["members"]
+    return [
+        {"name": text(c["names"][0], 80), "names": c["names"], "numbers": c["numbers"],
+         "favorite": bool(c["labels"] & FAVORITE_LABELS) or c["uid"] in starred}
+        for c in parsed if c["names"] and c["numbers"] and not c["group"]
+    ]
+
+
+def ends(entry):
+    return {n["number"][-10:] for n in entry["numbers"]}
 
 
 def merge(entries):
@@ -199,34 +233,65 @@ def merge(entries):
     only share a name stay apart."""
     merged = []
     for entry in entries:
-        ends = {n["number"][-10:] for n in entry["numbers"]}
         for other in merged:
-            if words(other["name"]) == words(entry["name"]) and ends & {n["number"][-10:] for n in other["numbers"]}:
+            if words(other["name"]) == words(entry["name"]) and ends(entry) & ends(other):
                 other["numbers"] = sorted(other["numbers"] + entry["numbers"], key=lambda n: n["type"] != "cell")
+                other["favorite"] |= entry["favorite"]
                 break
         else:
-            merged.append(entry)
+            merged.append(dict(entry))
     return merged
 
 
-def match(wanted, cards):
-    """Contacts matching a spoken name: exact names first, then ones containing every word."""
-    exact, partial = [], []
-    for names, numbers in cards:
-        if not names or not numbers:
-            continue
-        entry = {"name": text(names[0], 80), "numbers": numbers}
-        if any(words(n) == wanted for n in names):
-            exact.append(entry)
-        elif any(set(wanted) <= set(words(n)) for n in names):
-            partial.append(entry)
-    return merge(exact or partial)
+def sound(word):
+    """The first sound and the consonants of a word: "Revis" and "Rivas" are both "rvs"."""
+    word = word.replace("ph", "f").replace("ck", "k").replace("c", "k")
+    first = "*" if word[0] in "aeiouy" else word[0]
+    return re.sub(r"(.)\1+", r"\1", first + re.sub(r"[aeiouyh]", "", word[first != "*":]))
 
 
-def contacts(data):
-    wanted = words(text(data.get("name"), 80))
-    if not wanted:
-        raise Problem("Whose number?")
+def match(wanted, entries):
+    """People matching a spoken name: the exact name, then names containing every word, then
+    names that sound like it, since speech recognition misspells them. A number at the end
+    ("Emily 1234") picks by the phone number's last digits."""
+    digits = "".join(w for w in wanted if w.isdigit())
+    if digits:
+        wanted = [w for w in wanted if not w.isdigit()]
+        entries = [e for e in entries if any(n["number"].endswith(digits) for n in e["numbers"])]
+    sounds = {sound(w) for w in wanted}
+    tests = [
+        lambda n: words(n) == wanted,
+        lambda n: set(wanted) <= set(words(n)),
+        lambda n: all(len(s) > 1 for s in sounds) and sounds <= {sound(w) for w in words(n)},
+    ]
+    for test in tests:
+        if found := [e for e in entries if any(test(n) for n in e["names"])]:
+            return merge(found)
+    return []
+
+
+RECENT = Path(os.environ["STATE_DIRECTORY"]) / "recent-contacts.json"
+
+
+def recent():
+    try:
+        return json.loads(RECENT.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def prefer(found, used):
+    """Of several matches: the only favorite, else the one picked last through the assistant."""
+    found = [e for e in found if e["favorite"]] or found
+    if len(found) > 1:
+        last = lambda e: max(used.get(n, 0) for n in ends(e))
+        best = max(found, key=last)
+        if last(best):
+            return [best]
+    return found
+
+
+def address_book():
     try:
         answer = dav("REPORT", CONTACTS_URL, """<?xml version="1.0"?>
 <C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">
@@ -236,17 +301,56 @@ def contacts(data):
         if err.code in (403, 404):
             raise Problem("There is no address book on Radicale yet.") from None
         raise
-    cards = [parse_vcard(n.text or "") for n in ElementTree.fromstring(answer).iter(f"{CARDDAV}address-data")]
-    found = match(wanted, cards)
+    return people(n.text or "" for n in ElementTree.fromstring(answer).iter(f"{CARDDAV}address-data"))
+
+
+def contacts(data):
+    wanted = words(text(data.get("name"), 80))
+    if not wanted:
+        raise Problem("Whose number?")
+    entries = address_book()
+    used = recent()
+    found = match(wanted, entries)
     if not found:
         raise Problem(f"No contact called {text(data['name'], 80)} has a phone number.")
-    if len(found) > 1:
+    chosen = prefer(found, used)
+    if len(chosen) > 1:
         # The ending tells two people with one name apart.
-        shared = len({tuple(words(c["name"])) for c in found}) < len(found)
+        shared = len({tuple(words(c["name"])) for c in chosen}) < len(chosen)
         names = ", ".join(
-            c["name"] + (f" (number ending in {c['numbers'][0]['number'][-4:]})" if shared else "") for c in found[:6])
-        raise Problem(f"More than one contact matches: {names}. Ask which one.")
-    return {"name": found[0]["name"], "number": found[0]["numbers"][0]["number"]}
+            c["name"] + (f" (number ending in {c['numbers'][0]['number'][-4:]})" if shared else "") for c in chosen[:6])
+        raise Problem(f"More than one contact matches: {names}. Ask which one, then call this again with "
+                      "the full name" + (" and those four digits." if shared else "."))
+    number = chosen[0]["numbers"][0]["number"]
+    used[number[-10:]] = int(time.time())
+    try:
+        new = RECENT.with_suffix(".new")
+        new.write_text(json.dumps(used))
+        new.replace(RECENT)
+    except OSError as err:
+        print(f"recent contacts not saved: {err}", file=sys.stderr)
+    hint_cache["at"] = 0.0
+    return {"name": chosen[0]["name"], "number": number}
+
+
+# Whisper's prompt holds about 150 words, and one name too many makes it hear that name.
+MAX_HINTS = 30
+hint_cache = {"at": 0.0, "names": []}
+
+
+def refresh_hints():
+    used = recent()
+    entries = [e for e in merge(address_book()) if e["favorite"] or any(n in used for n in ends(e))]
+    entries.sort(key=lambda e: (e["favorite"], max(used.get(n, 0) for n in ends(e))), reverse=True)
+    hint_cache["names"] = [e["name"] for e in entries[:MAX_HINTS]]
+
+
+def hints(_data):
+    """Favorites and recently picked contacts. Answers from memory: someone is waiting."""
+    if time.time() - hint_cache["at"] > 300:
+        hint_cache["at"] = time.time()
+        threading.Thread(target=refresh_hints, daemon=True).start()
+    return {"names": hint_cache["names"]}
 
 
 def search(data):
@@ -292,6 +396,7 @@ ROUTES = {
     "/calendar/read": (calendar_read, "the calendar"),
     "/calendar/add": (calendar_add, "the calendar"),
     "/contacts": (contacts, "the address book"),
+    "/hints": (hints, "the address book"),
     "/search": (search, "web search"),
     "/hermes": (hermes, "Hermes"),
 }
@@ -328,4 +433,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    hints({})
     ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), Handler).serve_forever()

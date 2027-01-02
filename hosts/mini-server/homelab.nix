@@ -68,7 +68,10 @@
       satellite.autoGain = 0;
       openwakeword.threshold = 0.6;
       openwakeword.triggerLevel = 1;
-      whisper.model = "small-int8";
+      # With hints, base.en beat small-int8 on accuracy and takes a third of the time here.
+      whisper.model = "base.en";
+      whisper.computeType = "int8";
+      whisper.hints = "Voice commands for Home Assistant and Hermes: text, call, remind me, nightstand lamp, standing lamp, desk lamp, flashlight, alarm, timer, reminder, calendar, unread mail.";
       whisper.language = "en";
       piper.voice = "en_US-lessac-medium";
     };

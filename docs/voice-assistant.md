@@ -49,6 +49,35 @@ It can't see the screen or camera, hold a live conversation, or open by holding 
 The 20B model is good with tools and weak on facts. It can misread search results, so check
 anything important.
 
+## Speech recognition
+
+Whisper on mini-server's CPU, `base.en` with **hints**: a short text with words to listen for
+(`wyoming.whisper.hints`), plus favorite and recent contacts, which Whisper asks `assistant-tools`
+for before each phrase (`whisper.namesUrl`). Names stay out of this repo.
+
+Measured here on 2027-01-02: 72 synthesized phrases, half with noise, counted only if every word
+was right. Real speech will differ.
+
+| Engine | Right | Time |
+|---|---|---|
+| `small-int8`, no hints (before) | 44 | 9.1 s |
+| `small-int8` + hints | 59 | 9.3 s |
+| **`base.en` int8 + hints** | 61 (56 with the live hints) | 2.7 s |
+| Parakeet 0.6b v3 (sherpa), with or without hints | 45 to 48 | 1.3 to 1.7 s |
+
+`large-v3-turbo` without hints still got names wrong and took 40 s on this CPU. On gaming-pc's GPU,
+with hints, it would be the next step up (Entity Fallback can chain speech engines too).
+
+## Which contact
+
+"Text Emily" tries the exact name, then names containing it, then names that sound like it
+("Revis" finds Rivas). If several people match: the one with the label **Favorites**, then the one
+last picked through the assistant, else it asks.
+
+- Android's star doesn't sync over CardDAV. Use a label called `Favorites` in the Contacts app.
+- HA can't see the phone's call or text history. "Recent" is `/var/lib/assistant-tools`.
+- Cards with the same name and a number in common count as one person.
+
 ## Who may use it
 
 Exposed scripts are shared by every HA user who can use Assist, so each script checks:
@@ -112,6 +141,7 @@ rebuild, expose the script to Assist.
 | Symptom | Look at |
 |---|---|
 | Which agent answered | HA log: `entity_fallback` warns when it skips an agent |
+| It misheard | `journalctl -u wyoming-faster-whisper-home` shows each transcript. A word it keeps missing goes in `whisper.hints` |
 | A tool misbehaved | the script's trace in HA shows the exact arguments |
 | "The phone is locked" when it isn't | the Device locked sensor is off in the HA app |
 | Nothing happens on the phone | WireGuard, or the Persistent connection setting. HA reports an error if the app isn't connected |
