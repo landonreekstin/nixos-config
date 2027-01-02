@@ -194,6 +194,21 @@ def parse_vcard(card):
     return names, numbers
 
 
+def merge(entries):
+    """Join duplicate cards: the same name with a number in common, +1 or not. Two people who
+    only share a name stay apart."""
+    merged = []
+    for entry in entries:
+        ends = {n["number"][-10:] for n in entry["numbers"]}
+        for other in merged:
+            if words(other["name"]) == words(entry["name"]) and ends & {n["number"][-10:] for n in other["numbers"]}:
+                other["numbers"] = sorted(other["numbers"] + entry["numbers"], key=lambda n: n["type"] != "cell")
+                break
+        else:
+            merged.append(entry)
+    return merged
+
+
 def match(wanted, cards):
     """Contacts matching a spoken name: exact names first, then ones containing every word."""
     exact, partial = [], []
@@ -205,7 +220,7 @@ def match(wanted, cards):
             exact.append(entry)
         elif any(set(wanted) <= set(words(n)) for n in names):
             partial.append(entry)
-    return exact or partial
+    return merge(exact or partial)
 
 
 def contacts(data):
@@ -226,7 +241,10 @@ def contacts(data):
     if not found:
         raise Problem(f"No contact called {text(data['name'], 80)} has a phone number.")
     if len(found) > 1:
-        names = ", ".join(c["name"] for c in found[:6])
+        # The ending tells two people with one name apart.
+        shared = len({tuple(words(c["name"])) for c in found}) < len(found)
+        names = ", ".join(
+            c["name"] + (f" (number ending in {c['numbers'][0]['number'][-4:]})" if shared else "") for c in found[:6])
         raise Problem(f"More than one contact matches: {names}. Ask which one.")
     return {"name": found[0]["name"], "number": found[0]["numbers"][0]["number"]}
 
