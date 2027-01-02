@@ -12,23 +12,32 @@
 #   Hands-off: a lamp changed by hand in the evening (color, brightness or off) is
 #   skipped by the color shift, and the dim only ever lowers it and keeps its color.
 #   See evening_lamps_scripts.yaml.
+#
+# Only when lando is home: everything that turns a lamp ON first asks his phone where it
+# is (script.lando_home_check, location-sharing.nix) and stops if he is away. Morning
+# Lights Off is deliberately not gated, so leaving early doesn't leave them burning.
+# Away at evening-lights time? Evening Lamps On Arrival turns them on when he gets back,
+# at whatever color and brightness the evening has reached by then.
+#
+# Morning times come from sensor.wake_lights_at (homelab.nix): 6:14 Mon-Thu unless
+# script.set_wake_lights stored a plan for the day. Red is 29 min before, off 61 min after.
 
 # ==================== PRE-DAWN LAMP (Mon/Tue/Wed/Thu) ====================
 
 - id: predawn_standing_lamp
   alias: "Pre-Dawn Standing Lamp"
-  description: "Turn on the standing lamp deep red at 5% at 5:45 AM on Mon/Tue/Wed/Thu"
+  description: "Turn on the standing lamp deep red at 5%, 29 minutes before the wake lights"
   triggers:
     - trigger: time
-      at: "05:45:00"
-  conditions:
-    - condition: time
-      weekday:
-        - mon
-        - tue
-        - wed
-        - thu
+      at:
+        entity_id: sensor.wake_lights_at
+        offset: "-00:29:00"
   actions:
+    - action: script.lando_home_check
+      response_variable: where
+      continue_on_error: true
+    - condition: template
+      value_template: "{{ where.home if where is defined and where is mapping else true }}"
     - service: light.turn_on
       target:
         entity_id: light.standing_lamp
@@ -42,18 +51,16 @@
 
 - id: morning_lights_on
   alias: "Morning Lights On"
-  description: "Turn on all lights 100% warm white at 6:14 AM on Mon/Tue/Wed/Thu"
+  description: "Turn on all lights 100% warm white at sensor.wake_lights_at"
   triggers:
     - trigger: time
-      at: "06:14:00"
-  conditions:
-    - condition: time
-      weekday:
-        - mon
-        - tue
-        - wed
-        - thu
+      at: sensor.wake_lights_at
   actions:
+    - action: script.lando_home_check
+      response_variable: where
+      continue_on_error: true
+    - condition: template
+      value_template: "{{ where.home if where is defined and where is mapping else true }}"
     - service: light.turn_on
       target:
         entity_id:
@@ -71,17 +78,12 @@
 
 - id: morning_lights_off
   alias: "Morning Lights Off"
-  description: "Turn off all lights at 7:15 AM on Mon/Tue/Wed/Thu"
+  description: "Turn off all lights 61 minutes after the wake lights"
   triggers:
     - trigger: time
-      at: "07:15:00"
-  conditions:
-    - condition: time
-      weekday:
-        - mon
-        - tue
-        - wed
-        - thu
+      at:
+        entity_id: sensor.wake_lights_at
+        offset: "01:01:00"
   actions:
     - service: light.turn_off
       target:
@@ -111,6 +113,23 @@
         entity_id: input_text.evening_lamp_hands_off
       data:
         value: '{"color": [], "dim": []}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_target
+      data:
+        value: '{"hs": [40, 40], "bri": 100}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_started
+      data:
+        value: "{{ now().isoformat() }}"
+    - condition: template
+      value_template: "{{ states('input_text.evening_skip_day') != now().date() | string }}"
+    - action: script.lando_home_check
+      response_variable: where
+      continue_on_error: true
+    - condition: template
+      value_template: "{{ where.home if where is defined and where is mapping else true }}"
     - service: light.turn_on
       target:
         entity_id:
@@ -129,6 +148,118 @@
     - action: script.turn_on
       target:
         entity_id: script.evening_lamps_snapshot
+
+# ==================== EVENING LAMPS ON ARRIVAL ====================
+# Only if this evening's lights-on already ran and every lamp is off. He must have been
+# away for 15 minutes (an hour after 10 PM), so a GPS wobble in the night can't light up
+# the bedroom. Turning Evening Lights On off in HA turns this off too.
+
+- id: evening_lamps_on_arrival
+  alias: "Evening Lamps On Arrival"
+  description: "Turn the evening lamps on when lando comes home, at the evening's current color and brightness"
+  triggers:
+    - trigger: state
+      entity_id: person.lando
+      to: "home"
+      not_from:
+        - unknown
+        - unavailable
+  conditions:
+    - condition: state
+      entity_id: automation.evening_lights_on
+      state: "on"
+    - condition: template
+      value_template: >
+        {% set started = states('input_text.evening_started') | as_datetime(none) %}
+        {% set night = now().hour >= 22 or now().hour < 12 %}
+        {% set away = (now() - trigger.from_state.last_changed).total_seconds() %}
+        {{ started is not none and (now() - started) < timedelta(hours=10)
+           and (now().hour >= 12 or now().hour < 2)
+           and away > (3600 if night else 900)
+           and states('input_text.evening_skip_day') != started.date() | string }}
+    - &all_lamps_off
+      condition: template
+      value_template: >
+        {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
+           | select('is_state', 'on') | list | count == 0 }}
+  actions:
+    - variables:
+        target: "{{ states('input_text.evening_lamp_target') | from_json }}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_snapshot
+      data:
+        value: "{}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_hands_off
+      data:
+        value: '{"color": [], "dim": []}'
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id:
+          - light.right_desk_lamp
+          - light.standing_lamp
+          - light.nightstand_lamp
+      data:
+        hs_color: "{{ target.hs }}"
+        brightness_pct: "{{ target.bri }}"
+    - action: script.turn_on
+      target:
+        entity_id: script.evening_lamps_snapshot
+
+# ==================== GLOOMY DAY LAMPS ====================
+# Rain, snow, storms, fog or a heavy overcast (binary_sensor.gloomy, homelab.nix) between
+# 8 AM and the evening lights: warm white at 50%, once a day, only if lando is home and
+# no lamp is on. Turning them off by hand sticks. Evening Lights On takes over from here.
+
+- id: gloomy_day_lamps
+  alias: "Gloomy Day Lamps"
+  description: "Warm white at 50% when it's rainy or very overcast before the evening lights"
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.gloomy
+      to: "on"
+    - trigger: time
+      at: "08:00:00"
+    - trigger: state
+      entity_id: person.lando
+      to: "home"
+  conditions:
+    - condition: state
+      entity_id: binary_sensor.gloomy
+      state: "on"
+    - condition: time
+      after: "08:00:00"
+    - condition: sun
+      before: sunset
+      before_offset: "-01:00:00"
+    - condition: template
+      value_template: "{{ states('input_text.gloomy_lamps_day') != now().date() | string }}"
+    - *all_lamps_off
+  actions:
+    - action: script.lando_home_check
+      response_variable: where
+      continue_on_error: true
+    - condition: template
+      value_template: "{{ where.home if where is defined and where is mapping else true }}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.gloomy_lamps_day
+      data:
+        value: "{{ now().date() }}"
+    - action: light.turn_on
+      target:
+        entity_id:
+          - light.right_desk_lamp
+          - light.standing_lamp
+          - light.nightstand_lamp
+      data:
+        hs_color:
+          - 40
+          - 40
+        brightness_pct: 50
 
 # ==================== EVENING COLOR SHIFT (Every Day) ====================
 # Follows the sun in winter, capped by the clock in summer. Each milestone is
@@ -264,3 +395,103 @@
               brightness: "{{ brightness }}"
           - delay:
               seconds: "{{ step_seconds }}"
+
+# ==================== MOVIE (one-off, script.plan_movie) ====================
+# Dims the lamps that are on and keeps their color, then the evening leaves them alone.
+
+- id: movie_dim
+  alias: "Movie Dim"
+  description: "At input_datetime.movie_at, dim the lamps that are on and leave them alone for the night"
+  triggers:
+    - trigger: time
+      at: input_datetime.movie_at
+  actions:
+    - variables:
+        lit: >
+          {{ ['light.right_desk_lamp', 'light.standing_lamp', 'light.nightstand_lamp']
+             | select('is_state', 'on') | list }}
+    - condition: template
+      value_template: "{{ lit | count > 0 and not is_state('person.lando', 'not_home') }}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_skip_day
+      data:
+        value: "{{ now().date() }}"
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: "{{ lit }}"
+      data:
+        brightness_pct: "{{ states('input_number.movie_brightness') | int(15) }}"
+        transition: 5
+
+# ==================== LEAVING HOME ====================
+# Hermes' leaving-home route looks at the next hours of weather and calendar and only
+# messages lando if something matters (modules/nixos/homelab/hermes-home.nix).
+
+- id: leaving_home_nudge
+  alias: "Leaving Home Nudge"
+  description: "Tell Hermes lando left, so it can warn about rain or an upcoming event"
+  triggers:
+    - trigger: state
+      entity_id: person.lando
+      from: "home"
+      for: "00:01:00"
+  conditions:
+    - condition: time
+      after: "05:00:00"
+      before: "22:00:00"
+  actions:
+    - action: shell_command.hermes_leaving_home
+
+# ==================== HEALTH ALERTS (ntfy, no Hermes) ====================
+
+- id: lamp_unavailable_alert
+  alias: "Lamp Unavailable Alert"
+  description: "Push an alert when a lamp has been unreachable for 20 minutes"
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id:
+        - light.right_desk_lamp
+        - light.standing_lamp
+        - light.nightstand_lamp
+      to: "unavailable"
+      for: "00:20:00"
+  actions:
+    - action: shell_command.home_alert
+      data:
+        message: "{{ trigger.to_state.name }} has been unreachable for 20 minutes. If it has power, restart Home Assistant."
+
+# The Google AI entry fails setup when HA starts before DNS works, and voice then wakes but
+# never answers. A reload fixes it, so try that first and only alert if it didn't help.
+- id: google_ai_voice_recover
+  alias: "Google AI Voice Recover"
+  description: "Reload the Google AI integration if it is unavailable, and alert if that fails"
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: homeassistant
+      event: start
+    - trigger: state
+      entity_id: conversation.google_ai_conversation
+      to: "unavailable"
+      for: "00:10:00"
+  actions:
+    - if: "{{ trigger.platform == 'homeassistant' }}"
+      then:
+        - delay: "00:03:00"
+    - condition: state
+      entity_id: conversation.google_ai_conversation
+      state: "unavailable"
+    - action: homeassistant.reload_config_entry
+      continue_on_error: true
+      target:
+        entity_id: conversation.google_ai_conversation
+    - delay: "00:01:00"
+    - condition: state
+      entity_id: conversation.google_ai_conversation
+      state: "unavailable"
+    - action: shell_command.home_alert
+      data:
+        message: "Voice assistant is down: Google AI did not load, and reloading it did not help."

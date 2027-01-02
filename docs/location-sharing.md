@@ -29,6 +29,8 @@ em (iPhone): Home Assistant app ──WG──▶ HA :8123 (mobile_app) ──�
   Mosquitto holds it and delivers it when the phone reconnects. The map then catches up by
   itself, and an automation switches em's card from "didn't answer" to "Found lando: his
   phone was offline and answered when it came back" (status `late`).
+- **Automations ask too, silently.** `script.lando_home_check` sends the same command when a lamp
+  automation needs to know if lando is home. No ntfy alert, and em's card doesn't change.
 - **em → lando, periodic.** Her HA app reports on significant moves and zone changes. Her
   location stays in HA only: lando sees it on HA's map (the app, or `homeassistant.lan`), not in
   OwnTracks.

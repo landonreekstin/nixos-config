@@ -15,6 +15,11 @@
 #          and the dim never sends it a color (its brightness can still go down).
 #   dim:   brightness changed by hand during the dim — the dim leaves it alone.
 # The dim never raises brightness on any lamp. Lamps that are off stay off.
+#
+# Every step records where the evening is in input_text.evening_lamp_target, even while
+# lando is away, so Evening Lamps On Arrival can join in at the right point. While he is
+# away, or on a "leave the lamps alone" night (input_text.evening_skip_day), that is all
+# a step does.
 
 evening_lamps_snapshot:
   alias: "Evening lamps: snapshot"
@@ -61,6 +66,17 @@ evening_lamps_step:
     brightness:
       description: "dim: target brightness percent"
   sequence:
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.evening_lamp_target
+      data:
+        value: >-
+          {{ ({'hs': [hue | float, sat | float], 'bri': 100} if phase == 'shift'
+              else {'hs': [0, 100], 'bri': brightness | int}) | to_json }}
+    - condition: template
+      value_template: >
+        {{ not is_state('person.lando', 'not_home')
+           and states('input_text.evening_skip_day') != now().date() | string }}
     - variables:
         lamps: *lamps
         snap: >-

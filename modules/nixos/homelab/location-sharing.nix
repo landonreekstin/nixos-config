@@ -11,6 +11,9 @@
 #   fresh fix right away (OwnTracks remote command reportLocation) and pushes an ntfy alert
 #   to lando saying she looked. No approval, and no location in the alert.
 #
+# - script.<owner>_home_check answers "is he home?" for automations: it asks the phone for a
+#   fresh fix only when one is needed, silently (no ntfy, and em's card is not touched).
+#
 # The MQTT and OwnTracks integrations themselves are added once in HA's UI (config flows
 # can't be set from YAML); see the doc.
 { config, pkgs, lib, private, ... }:
@@ -158,6 +161,46 @@ in
               target.entity_id = "input_text.locate_${cfg.owner.user}_status";
               data.value = "{{ 'no_answer' if wait.trigger is none else 'ok' }}";
             }
+          ];
+        };
+
+        # Returns { home = bool; }. Call it with response_variable. A position from the last
+        # 5 minutes is used as is. No answer in 30 s (phone offline or asleep) falls back to
+        # the last known position, and an unknown position counts as home, so a broken
+        # tracker never costs lando his lights. QoS 0: a late answer is useless here, so
+        # don't queue it on the broker. The caller must be an automation (mqtt.publish is
+        # admin-only).
+        script."${cfg.owner.user}_home_check" = {
+          alias = "Is ${cfg.owner.user} home?";
+          icon = "mdi:home-search";
+          mode = "parallel";
+          sequence = [
+            {
+              "if" = "{{ states.person.${cfg.owner.user} is none or (now() - states.person.${cfg.owner.user}.last_updated).total_seconds() > 300 }}";
+              "then" = [
+                {
+                  action = "mqtt.publish";
+                  data = {
+                    topic = "${ownerTopic}/cmd";
+                    payload = builtins.toJSON { _type = "cmd"; action = "reportLocation"; };
+                  };
+                }
+                {
+                  wait_for_trigger = [{
+                    trigger = "mqtt";
+                    topic = ownerTopic;
+                    value_template = "{{ 'fresh' if value_json.tst is defined and (value_json.tst | int(0)) > (now().timestamp() | int) - 60 else 'old' }}";
+                    payload = "fresh";
+                  }];
+                  timeout = "00:00:30";
+                  continue_on_timeout = true;
+                }
+                # Let the OwnTracks integration process the same message.
+                { delay = "00:00:02"; }
+              ];
+            }
+            { variables.result.home = "{{ not is_state('person.${cfg.owner.user}', 'not_home') }}"; }
+            { stop = "checked"; response_variable = "result"; }
           ];
         };
 

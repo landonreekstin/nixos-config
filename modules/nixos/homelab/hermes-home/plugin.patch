@@ -1,0 +1,28 @@
+--- a/tools.py
++++ b/tools.py
+@@ -24,6 +24,7 @@
+ import json
+ import logging
+ import re
++from pathlib import Path
+ from datetime import datetime, timezone
+ from typing import Any, Dict, List, Optional
+ from zoneinfo import ZoneInfo
+@@ -1092,6 +1093,9 @@
+     entity_id = args.get("entity_id")
+     if entity_id and not _ENTITY_ID_RE.fullmatch(entity_id):
+         return tool_error(f"Invalid entity_id format: {entity_id!r}")
++    extra = sorted(set(args) - {"domain", "service", "entity_id", "data"})
++    if extra:
++        return tool_error("Nothing was done. Move these fields into data: " + ", ".join(extra))
+     data = args.get("data")
+     if isinstance(data, str):  # XML tool-calling mode delivers data as a JSON string
+         try:
+@@ -1254,6 +1258,7 @@
+         "domain, or a device that has not confirmed the change) — follow its suggestion. "
+         "If the operator restricts entities, target explicit entity_ids: calls "
+         "on restricted entities, or by area/device/label or with no target, are refused."
++        + "\n\n" + Path(__file__).with_name("notes.txt").read_text()
+     ),
+     "parameters": {
+         "type": "object",
