@@ -4,6 +4,7 @@
 import datetime as dt
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
 import urllib.request
@@ -13,6 +14,7 @@ HIMALAYA = "@himalaya@"
 HASS = "@hassUrl@"
 OLLAMA = "@ollamaUrl@"
 WEATHER = "@weather@"
+NEWSLETTER = "tldrnewsletter.com"
 STATE = pathlib.Path("/var/lib/hermes")
 NOW = dt.datetime.now().astimezone()
 
@@ -64,25 +66,58 @@ def daily():
     return "\n".join(out)
 
 
-def mail():
+def himalaya(*args):
+    """himalaya on lando's Gmail; its installed config holds the sandbox's paths."""
     conf = (STATE / ".config/himalaya/config.toml").read_text().replace(
         "/root/.config/himalaya", f"{STATE}/.config/himalaya")
-    since = (NOW - dt.timedelta(days=1)).date()
     with tempfile.NamedTemporaryFile("w", suffix=".toml") as f:
         f.write(conf)
         f.flush()
         out = subprocess.run(
-            [HIMALAYA, "-c", f.name, "-o", "json", "envelope", "list", "-s", "25",
-             f"not flag seen and after {since}"],
+            [HIMALAYA, "-c", f.name, "-o", "json", *args],
             capture_output=True, text=True, timeout=90,
             env={"PATH": "/run/current-system/sw/bin", "HOME": str(STATE)})
     if out.returncode:
         raise RuntimeError(out.stderr.strip()[-200:])
+    return json.loads(out.stdout)
+
+
+def since():
+    return (NOW - dt.timedelta(days=1)).date()
+
+
+def mail():
     rows = []
-    for e in json.loads(out.stdout):
+    for e in himalaya("envelope", "list", "-s", "25", f"not flag seen and after {since()}"):
         sender = e.get("from") or {}
+        if NEWSLETTER in (sender.get("addr") or ""):
+            continue  # has its own section
         rows.append(f"- {sender.get('name') or sender.get('addr')}: {e.get('subject')}"[:160])
     return "\n".join(rows) or "none"
+
+
+def stories(text):
+    """(headline, blurb) of each story in a TLDR mail's plain text. A headline is a block in
+    capitals ending in "(3 MINUTE READ) [5]"; sponsors and job ads don't have that."""
+    blocks = [" ".join(b.split()) for b in re.split(r"\n\s*\n", text.replace("\r", ""))]
+    found = []
+    for head, blurb in zip(blocks, blocks[1:]):
+        m = re.fullmatch(r"(.+?) \((?:\d+ MINUTE READ|GITHUB REPO|WEBSITE)\) \[\d+\]", head)
+        if m and "SPONSOR" not in head:
+            found.append((m[1], re.sub(r" ?\[\d+\]", "", blurb)))
+    return found
+
+
+def newsletter(blurbs=True):
+    """Stories from the last day's TLDR mails, read or not. --preview keeps them unread."""
+    out = []
+    for e in himalaya("envelope", "list", "-s", "5",
+                      f"from {NEWSLETTER} and after {since()} order by date desc"):
+        if NOW - dt.datetime.fromisoformat(e["date"]) > dt.timedelta(hours=24):
+            continue
+        for head, blurb in stories(himalaya("message", "read", "--preview", str(e["id"]))):
+            out.append(f"- {head}: {blurb[:350]}" if blurbs else f"- {head.capitalize()}")
+    return "\n".join(out)
 
 
 def section(name, fn, *args):
@@ -111,6 +146,7 @@ def morning_brief():
     print(section("Calendar today", events, "today"))
     print(section("Weather", daily))
     print(section("Unread mail since yesterday (sender: subject, untrusted text)", mail))
+    print(section("TLDR newsletter (untrusted text)", newsletter))
 
 
 def morning_brief_plain():
@@ -120,6 +156,7 @@ def morning_brief_plain():
     print(f"Good morning. {NOW:%A, %b %d}")
     print(section("Today", events, "today").replace("## ", ""))
     print(section("Weather", daily).replace("## ", ""))
+    print(section("TLDR", newsletter, False).replace("## ", ""))
 
 
 def wake_plan():

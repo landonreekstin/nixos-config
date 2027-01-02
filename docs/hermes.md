@@ -129,7 +129,7 @@ adds language and the calendar. HA's side is in [home-assistant.md](home-assista
 | What | How | gaming-pc off |
 |---|---|---|
 | "lamps off", "movie at 8", "leave the lamps alone tonight", "wake me at 5:30 Monday" in chat | Nous' `homeassistant` plugin (`ha_*` tools) | no answer |
-| Morning brief, 07:00: calendar, weather, unread mail | cron `morning-brief` | `morning-brief-plain` sends calendar and weather unwritten |
+| Morning brief, 07:00: calendar, weather, unread mail, top TLDR stories (weekdays, arrives ~05:50; stays unread in Gmail) | cron `morning-brief` | `morning-brief-plain` sends calendar, weather and TLDR headlines unwritten |
 | Wake lights for tomorrow, 21:15 | cron `wake-plan`: first event before 08:30 → 90 min earlier; a day off → off. Silent if nothing changes | usual times |
 | Leaving-home nudge (rain ≥ 50% in 8 h, an event in 6 h) | HA → webhook `127.0.0.1:8644/webhooks/leaving-home` → script → Signal. **No model** | works |
 
